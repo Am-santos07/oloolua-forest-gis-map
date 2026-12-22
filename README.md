@@ -1,4 +1,11 @@
-﻿# Oloolua Forest Interactive GIS Map & Spatial Analysis
+﻿# Oloolua Forest Interactive GIS Map
+
+**[Open the Live Interactive Map](https://am-santos07.github.io/oloolua-forest-gis-map/)**
+
+![Oloolua Forest Map Preview](oloolua_preview.png)
+
+---
+# Oloolua Forest Interactive GIS Map & Spatial Analysis
 
 An interactive web map and geospatial data pipeline for **Oloolua Forest**, spanning the Karen side in Nairobi County and the Oloolua/Ngong side in Kajiado North Sub-county.
 
@@ -22,3 +29,4 @@ An interactive web map and geospatial data pipeline for **Oloolua Forest**, span
 ## Tech Stack
 * **Python 3.11:** osmnx, geopandas, shapely, pandas, olium, matplotlib, contextily
 * **Coordinate Reference Systems:** EPSG:32737 (WGS 84 / UTM Zone 37S) for spatial analysis; EPSG:4326 (WGS 84) for web rendering.
+
