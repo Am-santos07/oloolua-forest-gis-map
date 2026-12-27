@@ -10,6 +10,7 @@ BASE_DIR = Path(r"C:\Users\Administrator\oloolua-forest-gis-map")
 GPKG_PATH = BASE_DIR / "oloolua_forest.gpkg"
 OUT_HTML = BASE_DIR / "oloolua_interactive_map.html"
 OUT_INDEX = BASE_DIR / "index.html"
+METRIC_CRS = "EPSG:32737"  # Arc/WGS 84 UTM Zone 37S for accurate Nairobi/Kajiado meters
 
 # 2. Central Symbology Palette (single source of truth for map + legend + popups)
 SYMBOLOGY = {
@@ -77,15 +78,12 @@ roads_trails = gpd.read_file(GPKG_PATH, layer="roads_and_trails").to_crs("EPSG:4
 sgr = gpd.read_file(GPKG_PATH, layer="sgr_railway").to_crs("EPSG:4326")
 water = gpd.read_file(GPKG_PATH, layer="waterways").to_crs("EPSG:4326")
 
-if "block_ha" not in blocks.columns:
-    blocks["block_ha"] = (blocks.to_crs("EPSG:32737").geometry.area / 10000).round(2)
-else:
-    blocks["block_ha"] = blocks["block_ha"].round(2)
+# Calculate polygon areas in UTM Zone 37S
+blocks_utm = blocks.to_crs(METRIC_CRS)
+blocks["block_ha"] = (blocks_utm.geometry.area / 10_000).round(2)
 
 if "block_id" not in blocks.columns:
     blocks["block_id"] = [f"OLOLUA_{i + 1}" for i in range(len(blocks))]
-
-total_ha = round(float(blocks["block_ha"].sum()), 2)
 
 # 4. Separate internal trails from surrounding boundary roads
 forest_zone = blocks.geometry.union_all().buffer(0.0012)
@@ -101,7 +99,7 @@ perimeter_roads = roads_trails[
 ].copy()
 perimeter_roads["name"] = perimeter_roads["name"].fillna("Boundary Road")
 
-# 5. Curated Landmarks Dataset (split into 5 clear categories)
+# 5. Curated Landmarks Dataset
 landmarks_data = [
     # Natural & Historical
     {"name": "Oloolua Waterfall", "category": "Natural & Historical", "lat": -1.3568, "lon": 36.7126,
@@ -163,7 +161,28 @@ landmarks_data = [
 ]
 landmarks_df = pd.DataFrame(landmarks_data)
 
-# 6. Build Folium Map
+# 6. Compute Actual GIS Statistics from Spatial Datasets
+total_ha = round(float(blocks_utm.geometry.area.sum() / 10_000), 2)
+total_trail_km = round(float(trails.to_crs(METRIC_CRS).geometry.length.sum() / 1_000), 2)
+num_trail_segments = int(len(trails))
+num_gates = int((landmarks_df["category"] == "Access Gates").sum())
+num_facilities = int((landmarks_df["category"] == "Visitor Facilities").sum())
+num_conservation = int((landmarks_df["category"] == "Conservation & CFA Zones").sum())
+num_natural = int((landmarks_df["category"] == "Natural & Historical").sum())
+num_safety = int((landmarks_df["category"] == "Trail & SGR Safety").sum())
+total_landmarks = int(len(landmarks_df))
+
+print("=== Computed Oloolua Forest GIS Statistics ===")
+print(f"Total Mapped Forest Area : {total_ha} ha")
+print(f"Total Trail Length       : {total_trail_km} km ({num_trail_segments} segments)")
+print(f"Access Gates             : {num_gates}")
+print(f"Mapped Facilities        : {num_facilities}")
+print(f"Conservation Sites       : {num_conservation}")
+print(f"Natural & Historical     : {num_natural}")
+print(f"Trail & SGR Safety       : {num_safety}")
+print(f"Total Mapped Landmarks   : {total_landmarks}")
+
+# 7. Build Folium Map
 CENTER = [-1.3630, 36.7060]
 m = folium.Map(location=CENTER, zoom_start=14, tiles=None, control_scale=True)
 
@@ -195,7 +214,7 @@ folium.GeoJson(
 ).add_to(fg_blocks)
 fg_blocks.add_to(m)
 
-fg_trails = folium.FeatureGroup(name=SYMBOLOGY["trails"]["label"], show=True)
+fg_trails = folium.FeatureGroup(name=f"{SYMBOLOGY['trails']['label']} ({total_trail_km} km)", show=True)
 folium.GeoJson(
     trails,
     style_function=lambda f: {
@@ -273,7 +292,7 @@ MiniMap(toggle_display=True, position="bottomright").add_to(m)
 LocateControl(position="topleft", auto_start=False).add_to(m)
 folium.LayerControl(collapsed=True, position="topright").add_to(m)
 
-# 7. Inject Dashboard Header, Enhanced Legend & Collapsible Sidebar
+# 8. Inject Dashboard Header, GIS Statistics Panel, Legend & Collapsible Sidebar
 map_var_name = m.get_name()
 landmarks_json = json.dumps(landmarks_data)
 category_hex_json = json.dumps({k: v["hex"] for k, v in CATEGORY_STYLES.items()})
@@ -345,7 +364,7 @@ dashboard_head = """
   .dashboard-sidebar {
     position: fixed;
     top: 58px; left: 0; bottom: 0;
-    width: 320px;
+    width: 325px;
     background: #ffffff;
     border-right: 1px solid #d8e2dc;
     z-index: 1500;
@@ -366,10 +385,19 @@ dashboard_head = """
     background: #f1f8e9;
     border: 1px solid #dcedc8;
     border-radius: 8px;
-    padding: 8px 10px;
+    padding: 9px 10px;
   }
-  .stat-value { font-size: 16px; font-weight: 700; color: #1b5e20; }
-  .stat-label { font-size: 11px; color: #556b2f; }
+  .stat-card.wide {
+    grid-column: span 2;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: #e8f5e9;
+    border-color: #c8e6c9;
+  }
+  .stat-value { font-size: 16.5px; font-weight: 700; color: #1b4332; }
+  .stat-label { font-size: 11px; color: #4e634f; font-weight: 500; }
+  .stat-sub { font-size: 10px; color: #607d63; margin-top: 1px; }
   .sidebar-section { margin-bottom: 16px; }
   .sidebar-section h3 {
     margin: 0 0 8px 0;
@@ -455,7 +483,7 @@ dashboard_head = """
   .folium-map {
     position: fixed !important;
     top: 58px !important;
-    left: 320px !important;
+    left: 325px !important;
     right: 0 !important;
     bottom: 0 !important;
     width: auto !important;
@@ -490,22 +518,36 @@ dashboard_body = f"""
 </header>
 
 <aside class="dashboard-sidebar" id="dashboardSidebar">
-  <div class="stats-grid">
-    <div class="stat-card">
-      <div class="stat-value">{total_ha} ha</div>
-      <div class="stat-label">Gazetted Area</div>
-    </div>
-    <div class="stat-card">
-      <div class="stat-value">{len(landmarks_df)}</div>
-      <div class="stat-label">Key Landmarks</div>
-    </div>
-    <div class="stat-card">
-      <div class="stat-value">{len(trails)}</div>
-      <div class="stat-label">Trail Segments</div>
-    </div>
-    <div class="stat-card">
-      <div class="stat-value">EPSG:4326</div>
-      <div class="stat-label">Web Projection</div>
+  <div class="sidebar-section">
+    <h3>GIS Statistics</h3>
+    <div class="stats-grid">
+      <div class="stat-card">
+        <div class="stat-value">{total_ha} ha</div>
+        <div class="stat-label">Total Forest Area</div>
+        <div class="stat-sub">UTM 37S calculation</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value">{total_trail_km} km</div>
+        <div class="stat-label">Total Trail Length</div>
+        <div class="stat-sub">{num_trail_segments} mapped segments</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value">{num_gates}</div>
+        <div class="stat-label">Access Gates</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value">{num_facilities}</div>
+        <div class="stat-label">Mapped Facilities</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value">{num_conservation}</div>
+        <div class="stat-label">Conservation Sites</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value">{total_landmarks}</div>
+        <div class="stat-label">Total Landmarks</div>
+        <div class="stat-sub">{num_natural} natural &bull; {num_safety} safety</div>
+      </div>
     </div>
   </div>
 
@@ -547,7 +589,7 @@ dashboard_body = f"""
   <div class="sidebar-section">
     <h3>About This Map</h3>
     <div class="info-note">
-      Built with GeoPandas and Folium using the official Kenya gazetted forest boundary (<code>OLOLUA</code>), local GeoPackage vector layers, and Esri basemaps. Use the layer button in the top-right corner of the map to toggle individual layers or switch basemaps.
+      Built with GeoPandas and Folium using the official Kenya gazetted forest boundary (<code>OLOLUA</code>), local GeoPackage vector layers, and Esri basemaps. Metric area and trail length are computed in <code>EPSG:32737</code> (UTM Zone 37S).
     </div>
   </div>
 </aside>
@@ -625,7 +667,7 @@ dashboard_body = f"""
 m.get_root().header.add_child(folium.Element(dashboard_head))
 m.get_root().html.add_child(folium.Element(dashboard_body))
 
-# 8. Save both HTML outputs
+# 9. Save both HTML outputs
 m.save(str(OUT_HTML))
 m.save(str(OUT_INDEX))
-print(f"Dashboard saved to:\n  - {OUT_HTML}\n  - {OUT_INDEX}")
+print(f"\nDashboard saved to:\n  - {OUT_HTML}\n  - {OUT_INDEX}")
