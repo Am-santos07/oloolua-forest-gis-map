@@ -1,32 +1,61 @@
 ﻿# Oloolua Forest Interactive GIS Map
 
+An interactive web map and geospatial workflow for **Oloolua Forest**, spanning the Karen side of Nairobi County and the Ngong side of Kajiado North.
+
 **[Open the Live Interactive Map](https://am-santos07.github.io/oloolua-forest-gis-map/)**
 
 ![Oloolua Forest Map Preview](oloolua_preview.png)
 
----
-# Oloolua Forest Interactive GIS Map & Spatial Analysis
+## Purpose
+Helps visitors and forest stakeholders see the boundary, trails, access gates and key sites in one place.
 
-An interactive web map and geospatial data pipeline for **Oloolua Forest**, spanning the Karen side in Nairobi County and the Oloolua/Ngong side in Kajiado North Sub-county.
+## Features
+- Gazetted boundary, trails, waterways, Standard Gauge Railway and surrounding roads
+- 16 categorised landmarks with visitor tips
+- Landmark search and quick-jump buttons
+- Switchable layers and Esri satellite and street basemaps
 
-## Project Overview
-* **Spatial Extraction & Geoprocessing (ollolua forest.ipynb):** Extracts boundary polygons, internal trail networks, waterways, and rail corridors from OpenStreetMap via osmnx, reprojects layers to **WGS 84 / UTM Zone 37S (EPSG:32737)** for metric area calculation (~541.5 ha mapped across core OSM polygons), and splits the reserve along a 20 m Standard Gauge Railway (SGR) buffer into distinct management blocks.
-* **Multi-Layer GeoPackage (oloolua_forest.gpkg):** Stores cleaned vector layers (orest_blocks, oads_and_trails, sgr_railway, waterways) ready for desktop GIS workflows in QGIS or ArcGIS Pro.
-* **Interactive Web Map (index.html / oloolua_interactive_map.html):** Built with olium over Esri Satellite Imagery and Esri Street Map basemaps, featuring toggleable layers, click-to-inspect coordinate popups (LatLngPopup), and categorized markers with visitor guidance.
+## Key Figures
+| Measure | Value |
+|---|---|
+| Gazetted forest area | 637.03 ha |
+| Trail length inside the boundary | 21.36 km |
 
-## Mapped Feature Categories
-1. **Natural & Historical Landmarks:** Oloolua Waterfall, Mau Mau Caves, Giant Bamboo Grove & Rest Point, Papyrus Swamp & Old Quarry, and Suspension Bridge & Wooden Watchtower.
-2. **Visitor Facilities & Access Gates:** Main Gate (KIPRE / Karen Road Entrance), Forest Line Road Gate (Kajiado North), Ushirika Road Access Gate, Designated Picnic Grounds, and Overnight Campsite.
-3. **Conservation & Community Zones (KFS & CFA):** Oloolua Forest Station (KFS / Oloolua Youth Guardians CFA Base), Indigenous Tree Nursery, Beekeeping Apiaries, and Reforestation & Perimeter Fence Zones.
-4. **Trail & SGR Infrastructure:** 5 km / 10 km Trail Loop Junction and SGR Railway Corridor & Underpass Crossing.
+## Data Sources
+| Layer | Source |
+|---|---|
+| Forest boundary | [Publisher, dataset name, download date] |
+| Trails, waterways, railway, roads | © OpenStreetMap contributors (ODbL), extracted with OSMnx on [date] |
+| Landmarks | [How the coordinates were collected] |
+| Basemaps | Esri World Imagery and World Street Map |
+
+## Method
+1. Extract vector layers from OpenStreetMap and load the forest boundary.
+2. Reproject to WGS 84 / UTM Zone 37S (EPSG:32737) for measurements.
+3. Split the forest along a 20 m railway buffer ([reason or source]) into management blocks.
+4. Save the layers to a GeoPackage.
+5. Build the web map with Folium in WGS 84 (EPSG:4326).
 
 ## Repository Contents
-* ollolua forest.ipynb — Jupyter Notebook containing the end-to-end OSM extraction, CRS reprojection, block splitting, and Folium map generation code.
-* oloolua_forest.gpkg — Projected GeoPackage (EPSG:32737) containing all extracted vector layers.
-* index.html & oloolua_interactive_map.html — Standalone interactive Leaflet/Folium web map.
-* oloolua_preview.png — Static overview map of the forest blocks, trails, SGR corridor, and waterways.
+- `oloolua_forest.ipynb`: data extraction, processing and map generation
+- `oloolua_forest.gpkg`: processed layers (`forest_blocks`, `roads_and_trails`, `sgr_railway`, `waterways`)
+- `index.html`: the published web map
+- `oloolua_preview.png`: static preview
 
-## Tech Stack
-* **Python 3.11:** osmnx, geopandas, shapely, pandas, olium, matplotlib, contextily
-* **Coordinate Reference Systems:** EPSG:32737 (WGS 84 / UTM Zone 37S) for spatial analysis; EPSG:4326 (WGS 84) for web rendering.
+## How to Run
+1. Install Python 3.11.
+2. Install `osmnx`, `geopandas`, `shapely`, `pandas`, `folium`, `matplotlib`, `contextily` and `jupyter`.
+3. Open `oloolua_forest.ipynb` and run all cells.
+4. Open `index.html` in a browser.
 
+## Limitations
+- Landmark positions have not been field-verified, and several plot outside the forest boundary.
+- OpenStreetMap data may be incomplete or out of date.
+- This map is not for navigation or legal boundary decisions.
+
+## Next Steps
+- GPS-check landmarks and trails
+- Analyse forest cover change using Sentinel-2 imagery
+
+## Author
+Amon Kiprotich · [LinkedIn](https://www.linkedin.com/in/amon-kiprotich-02b070364) · [GitHub](https://github.com/Am-santos07)
