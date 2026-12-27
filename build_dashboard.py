@@ -100,67 +100,12 @@ perimeter_roads = roads_trails[
 ].copy()
 perimeter_roads["name"] = perimeter_roads["name"].fillna("Boundary Road")
 
-# 5. Curated Landmarks Dataset
-landmarks_data = [
-    # Natural & Historical
-    {"name": "Oloolua Waterfall", "category": "Natural & Historical", "lat": -1.3568, "lon": 36.7126,
-     "desc": "A ~20-foot (5-6 m) waterfall along the Mbagathi River.",
-     "tip": "Flow is best during and immediately after the rainy seasons (April-May, Nov-Dec)."},
-    {"name": "Mau Mau Caves", "category": "Natural & Historical", "lat": -1.3585, "lon": 36.7112,
-     "desc": "A 37-meter-deep natural cave historically used as a hideout during Kenya's independence struggle, also home to a bat colony.",
-     "tip": "Bring a flashlight/torch and watch your footing on damp rock."},
-    {"name": "Giant Bamboo Grove & Rest Point", "category": "Natural & Historical", "lat": -1.3574, "lon": 36.7135,
-     "desc": "A dense stand of tall riverside bamboo with shaded seating areas along the Mbagathi River.",
-     "tip": "Ideal midway rest stop on the main Karen Nature Trail loop."},
-    {"name": "Papyrus Swamp & Old Quarry", "category": "Natural & Historical", "lat": -1.3602, "lon": 36.7145,
-     "desc": "Wetlands rich in birdlife adjacent to an old quarry site marked on the official reserve map.",
-     "tip": "Best visited early morning for wetland birdwatching."},
-    {"name": "Suspension Bridge & Wooden Watchtower", "category": "Natural & Historical", "lat": -1.3578, "lon": 36.7131,
-     "desc": "River crossing near the bamboo grove paired with an elevated wooden observation tower for birdwatching and canopy views.",
-     "tip": "Great vantage point for spotting Sykes monkeys and forest raptors."},
-
-    # Access Gates
-    {"name": "Main Gate (KIPRE / Karen Road Entrance)", "category": "Access Gates", "lat": -1.3581, "lon": 36.7069,
-     "desc": "Located ~600 m from the Karen Rd / Bogani Rd junction (near Karen Blixen Museum), with parking, ticket verification, and bike rentals nearby.",
-     "tip": "Tickets are verified via eCitizen at the gate; carry digital payment confirmation."},
-    {"name": "Forest Line Road Gate (Kajiado North)", "category": "Access Gates", "lat": -1.3685, "lon": 36.6935,
-     "desc": "Access point along Forest Line Road (between Embulbul and Gataka) leading into the 30+ km mountain biking and hiking trail network.",
-     "tip": "Primary entry point for mountain bikers and Kajiado North trail runners."},
-    {"name": "Ushirika Road Access Gate", "category": "Access Gates", "lat": -1.3740, "lon": 36.7010,
-     "desc": "Southern boundary access connecting Ushirika Road into the Kajiado North forest blocks.",
-     "tip": "Confirm gate opening hours with KFS rangers before planning a long loop."},
-
-    # Visitor Facilities
-    {"name": "Designated Picnic Grounds", "category": "Visitor Facilities", "lat": -1.3562, "lon": 36.7108,
-     "desc": "Cleared forest glades equipped with wooden benches, washrooms, and trash bins.",
-     "tip": "Keep food sealed to avoid attracting Sykes monkeys."},
-    {"name": "Overnight Campsite", "category": "Visitor Facilities", "lat": -1.3566, "lon": 36.7115,
-     "desc": "Designated group camping zone with basic facilities (water tap and pit latrines).",
-     "tip": "Requires advance booking through the Kenya Forest Service (KFS)."},
-
-    # Conservation & CFA Zones
-    {"name": "Oloolua Forest Station (KFS / CFA Base)", "category": "Conservation & CFA Zones", "lat": -1.3634, "lon": 36.7015,
-     "desc": "Operational hub on the Kajiado North side and base for the Oloolua Youth Guardians CFA.",
-     "tip": "Contact point for guided eco-tours, group tree planting, and trail permits."},
-    {"name": "Indigenous Tree Nursery", "category": "Conservation & CFA Zones", "lat": -1.3638, "lon": 36.7022,
-     "desc": "Seedling beds cultivating native species including Olea europaea, Croton megalocarpus, Markhamia lutea, and Drypetes gerrardii.",
-     "tip": "Seedlings are available for community restoration projects and public purchase."},
-    {"name": "Beekeeping Apiaries", "category": "Conservation & CFA Zones", "lat": -1.3645, "lon": 36.7035,
-     "desc": "Active hive zones supporting forest pollination and community honey production.",
-     "tip": "Maintain a safe distance from active hive flight paths."},
-    {"name": "Reforestation & Perimeter Fence Zone", "category": "Conservation & CFA Zones", "lat": -1.3690, "lon": 36.7060,
-     "desc": "Active indigenous tree-planting restoration blocks along the 25 km perimeter fence alignment.",
-     "tip": "Stay on established tracks to protect newly planted saplings."},
-
-    # Trail & SGR Safety
-    {"name": "5 km / 10 km Trail Loop Junction", "category": "Trail & SGR Safety", "lat": -1.3595, "lon": 36.7102,
-     "desc": "Key trail intersection where the short Nature Trail loop splits from the longer forest circuit.",
-     "tip": "Check the numbered trail post here before heading deeper south."},
-    {"name": "SGR Railway Corridor & Underpass Crossing", "category": "Trail & SGR Safety", "lat": -1.3618, "lon": 36.7065,
-     "desc": "Intersection where forest trails cross the Standard Gauge Railway (SGR) line splitting the forest blocks.",
-     "tip": "Use designated underpasses only; never climb the railway embankment."},
-]
-landmarks_df = pd.DataFrame(landmarks_data)
+# 5. Load Landmarks directly from the GeoPackage (single source of truth)
+landmarks_gdf = gpd.read_file(GPKG_PATH, layer="landmarks").to_crs("EPSG:4326")
+landmarks_gdf["lon"] = landmarks_gdf.geometry.x
+landmarks_gdf["lat"] = landmarks_gdf.geometry.y
+landmarks_df = pd.DataFrame(landmarks_gdf.drop(columns="geometry"))
+landmarks_data = landmarks_df[["name", "category", "lat", "lon", "desc", "tip"]].to_dict(orient="records")
 
 # 6. Compute Actual GIS Statistics from Spatial Datasets
 total_ha = round(float(blocks_utm.geometry.area.sum() / 10_000), 2)
@@ -738,6 +683,7 @@ m.get_root().html.add_child(folium.Element(dashboard_body))
 m.save(str(OUT_HTML))
 m.save(str(OUT_INDEX))
 print(f"\nDashboard saved to:\n  - {OUT_HTML}\n  - {OUT_INDEX}")
+
 
 
 
