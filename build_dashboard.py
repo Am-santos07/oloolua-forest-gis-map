@@ -559,6 +559,9 @@ dashboard_body = f"""
 """
 
 dashboard_script = f"""
+"""
+
+dashboard_script = f"""
 <script>
   const LANDMARKS = {landmarks_json};
   const CAT_COLORS = {category_hex_json};
@@ -686,6 +689,7 @@ m.get_root().html.add_child(folium.Element(dashboard_body))
 m.save(str(OUT_HTML))
 m.save(str(OUT_INDEX))
 print(f"\nDashboard saved to:\n  - {OUT_HTML}\n  - {OUT_INDEX}")
+
 
 
 
