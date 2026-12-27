@@ -1,4 +1,4 @@
-import json
+﻿import json
 from pathlib import Path
 import geopandas as gpd
 import pandas as pd
@@ -265,6 +265,7 @@ feature_groups = {
     cat: folium.FeatureGroup(name=cat, show=True).add_to(m) for cat in CATEGORY_STYLES
 }
 
+marker_js_refs = {}
 for _, row in landmarks_df.iterrows():
     style = CATEGORY_STYLES[row["category"]]
     popup_html = f"""
@@ -279,12 +280,13 @@ for _, row in landmarks_df.iterrows():
         </div>
     </div>
     """
-    folium.Marker(
+    marker = folium.Marker(
         location=[row["lat"], row["lon"]],
         popup=folium.Popup(popup_html, max_width=295),
         tooltip=f"{row['name']} ({row['category']})",
         icon=folium.Icon(color=style["color"], icon=style["icon"], prefix=style["prefix"]),
     ).add_to(feature_groups[row["category"]])
+    marker_js_refs[row["name"]] = marker.get_name()
 
 # Map controls
 Fullscreen(position="topleft").add_to(m)
@@ -297,6 +299,7 @@ map_var_name = m.get_name()
 landmarks_json = json.dumps(landmarks_data)
 category_hex_json = json.dumps({k: v["hex"] for k, v in CATEGORY_STYLES.items()})
 category_icon_json = json.dumps({k: v["icon"] for k, v in CATEGORY_STYLES.items()})
+marker_map_js = "{\n" + ",\n".join(f'    {json.dumps(name)}: {var_name}' for name, var_name in marker_js_refs.items()) + "\n  }"
 
 point_legend_html = "\n".join(
     f"""
@@ -510,10 +513,10 @@ dashboard_body = f"""
   </div>
   <div class="header-actions">
     <button class="nav-pill" onclick="resetMapView()">Reset View</button>
-    <button class="nav-pill" onclick="flyToPoint(-1.3581, 36.7069, 16)">Main Gate</button>
-    <button class="nav-pill" onclick="flyToPoint(-1.3568, 36.7126, 16)">Waterfall</button>
-    <button class="nav-pill" onclick="flyToPoint(-1.3585, 36.7112, 16)">Mau Mau Caves</button>
-    <button class="nav-pill" onclick="flyToPoint(-1.3634, 36.7015, 16)">CFA Base</button>
+    <button class="nav-pill" onclick="flyToLandmark('Main Gate (KIPRE / Karen Road Entrance)', -1.3581, 36.7069, 16)">Main Gate</button>
+    <button class="nav-pill" onclick="flyToLandmark('Oloolua Waterfall', -1.3568, 36.7126, 16)">Waterfall</button>
+    <button class="nav-pill" onclick="flyToLandmark('Mau Mau Caves', -1.3585, 36.7112, 16)">Mau Mau Caves</button>
+    <button class="nav-pill" onclick="flyToLandmark('Oloolua Forest Station (KFS / CFA Base)', -1.3634, 36.7015, 16)">CFA Base</button>
   </div>
 </header>
 
@@ -600,6 +603,17 @@ dashboard_body = f"""
   const CAT_ICONS = {category_icon_json};
   const DEFAULT_CENTER = [{CENTER[0]}, {CENTER[1]}];
   const DEFAULT_ZOOM = 14;
+  const LANDMARK_MARKERS = {marker_map_js};
+
+  function flyToLandmark(name, lat, lon, zoom = 17) {{
+    const map = getLeafletMap();
+    const marker = LANDMARK_MARKERS[name];
+    if (!map) return;
+    map.once("moveend", () => {{
+      if (marker && map.hasLayer(marker)) marker.openPopup();
+    }});
+    map.flyTo([lat, lon], zoom, {{ duration: 0.8 }});
+  }}
 
   function getLeafletMap() {{
     return window.{map_var_name};
@@ -635,7 +649,7 @@ dashboard_body = f"""
           <span class="landmark-cat">${{item.category}}</span>
         </span>`;
       btn.onclick = () => {{
-        flyToPoint(item.lat, item.lon, 17);
+        flyToLandmark(item.name, item.lat, item.lon, 17);
         if (window.innerWidth <= 768) toggleSidebar(true);
       }};
       container.appendChild(btn);
@@ -671,3 +685,4 @@ m.get_root().html.add_child(folium.Element(dashboard_body))
 m.save(str(OUT_HTML))
 m.save(str(OUT_INDEX))
 print(f"\nDashboard saved to:\n  - {OUT_HTML}\n  - {OUT_INDEX}")
+
