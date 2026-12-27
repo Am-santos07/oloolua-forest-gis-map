@@ -1,4 +1,5 @@
-﻿import json
+﻿import html
+import json
 from pathlib import Path
 import geopandas as gpd
 import pandas as pd
@@ -271,19 +272,19 @@ for _, row in landmarks_df.iterrows():
     popup_html = f"""
     <div style="font-family: 'Segoe UI', Arial, sans-serif; width: 265px; line-height: 1.45;">
         <span style="display: inline-flex; align-items: center; gap: 5px; background-color: {style['hex']}1a; color: {style['hex']}; padding: 2px 8px; border-radius: 12px; font-size: 11px; font-weight: 600;">
-            <i class="fa fa-{style['icon']}"></i> {row['category']}
+            <i class="fa fa-{style['icon']}"></i> {html.escape(str(row['category']))}
         </span>
-        <h4 style="margin: 7px 0 4px 0; color: #1b4332; font-size: 14px;">{row['name']}</h4>
-        <p style="margin: 0 0 7px 0; font-size: 12.5px; color: #263238;">{row['desc']}</p>
+        <h4 style="margin: 7px 0 4px 0; color: #1b4332; font-size: 14px;">{html.escape(str(row['name']))}</h4>
+        <p style="margin: 0 0 7px 0; font-size: 12.5px; color: #263238;">{html.escape(str(row['desc']))}</p>
         <div style="background-color: #f1f8e9; border-left: 3px solid {style['hex']}; padding: 5px 8px; font-size: 12px; color: #2e3b2e;">
-            <b>Tip:</b> {row['tip']}
+            <b>Tip:</b> {html.escape(str(row['tip']))}
         </div>
     </div>
     """
     marker = folium.Marker(
         location=[row["lat"], row["lon"]],
         popup=folium.Popup(popup_html, max_width=295),
-        tooltip=f"{row['name']} ({row['category']})",
+        tooltip=f"{html.escape(str(row['name']))} ({html.escape(str(row['category']))})",
         icon=folium.Icon(color=style["color"], icon=style["icon"], prefix=style["prefix"]),
     ).add_to(feature_groups[row["category"]])
     marker_js_refs[row["name"]] = marker.get_name()
@@ -657,6 +658,15 @@ dashboard_body = f"""
     map.flyTo([lat, lon], zoom, {{ duration: 0.8 }});
   }}
 
+  function escapeHtml(text) {{
+    return String(text ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }}
+
   function getLeafletMap() {{
     return window.{map_var_name};
   }}
@@ -687,8 +697,8 @@ dashboard_body = f"""
           <i class="fa fa-${{icon}}"></i>
         </span>
         <span>
-          <strong>${{item.name}}</strong>
-          <span class="landmark-cat">${{item.category}}</span>
+          <strong>${{escapeHtml(item.name)}}</strong>
+          <span class="landmark-cat">${{escapeHtml(item.category)}}</span>
         </span>`;
       btn.onclick = () => {{
         flyToLandmark(item.name, item.lat, item.lon, 17);
@@ -728,5 +738,6 @@ m.get_root().html.add_child(folium.Element(dashboard_body))
 m.save(str(OUT_HTML))
 m.save(str(OUT_INDEX))
 print(f"\nDashboard saved to:\n  - {OUT_HTML}\n  - {OUT_INDEX}")
+
 
 
