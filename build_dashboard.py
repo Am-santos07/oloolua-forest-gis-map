@@ -299,6 +299,16 @@ map_var_name = m.get_name()
 landmarks_json = json.dumps(landmarks_data)
 category_hex_json = json.dumps({k: v["hex"] for k, v in CATEGORY_STYLES.items()})
 category_icon_json = json.dumps({k: v["icon"] for k, v in CATEGORY_STYLES.items()})
+layer_refs = {
+    "boundary": fg_blocks.get_name(),
+    "trails": fg_trails.get_name(),
+    "water": fg_water.get_name(),
+    "sgr": fg_sgr.get_name(),
+    "roads": fg_roads.get_name(),
+    **{cat: fg.get_name() for cat, fg in feature_groups.items()}
+}
+layer_map_js = "{\n" + ",\n".join(f'    {json.dumps(k)}: {v}' for k, v in layer_refs.items()) + "\n  }"
+
 marker_map_js = "{\n" + ",\n".join(f'    {json.dumps(name)}: {var_name}' for name, var_name in marker_js_refs.items()) + "\n  }"
 
 point_legend_html = "\n".join(
@@ -418,6 +428,9 @@ dashboard_head = """
     text-transform: uppercase;
     margin: 8px 0 5px 0;
   }
+  .legend-toggle { cursor: pointer; padding: 3px 4px; border-radius: 5px; transition: background 0.15s; }
+  .legend-toggle:hover { background: #f1f8e9; }
+  .legend-toggle input { accent-color: #2d6a4f; cursor: pointer; margin: 0; }
   .legend-item {
     display: flex;
     align-items: center;
@@ -604,6 +617,35 @@ dashboard_body = f"""
   const DEFAULT_CENTER = [{CENTER[0]}, {CENTER[1]}];
   const DEFAULT_ZOOM = 14;
   const LANDMARK_MARKERS = {marker_map_js};
+  const LAYER_GROUPS = {layer_map_js};
+
+  function bindLegendToggles() {{
+    const map = getLeafletMap();
+    if (!map) return;
+
+    document.querySelectorAll('.legend-toggle input[data-layer]').forEach(cb => {{
+      const key = cb.getAttribute('data-layer');
+      const layer = LAYER_GROUPS[key];
+      if (!layer) return;
+
+      // Toggle layer when sidebar checkbox changes
+      cb.addEventListener('change', () => {{
+        if (cb.checked) {{
+          if (!map.hasLayer(layer)) map.addLayer(layer);
+        }} else {{
+          if (map.hasLayer(layer)) map.removeLayer(layer);
+        }}
+      }});
+
+      // Keep sidebar checkbox in sync if toggled from Leaflet's top-right control
+      map.on('overlayadd', e => {{
+        if (e.layer === layer) cb.checked = true;
+      }});
+      map.on('overlayremove', e => {{
+        if (e.layer === layer) cb.checked = false;
+      }});
+    }});
+  }}
 
   function flyToLandmark(name, lat, lon, zoom = 17) {{
     const map = getLeafletMap();
@@ -669,6 +711,7 @@ dashboard_body = f"""
 
   document.addEventListener("DOMContentLoaded", () => {{
     renderLandmarkList();
+    bindLegendToggles();
     document.getElementById("landmarkSearch").addEventListener("input", e => {{
       renderLandmarkList(e.target.value);
     }});
@@ -685,4 +728,5 @@ m.get_root().html.add_child(folium.Element(dashboard_body))
 m.save(str(OUT_HTML))
 m.save(str(OUT_INDEX))
 print(f"\nDashboard saved to:\n  - {OUT_HTML}\n  - {OUT_INDEX}")
+
 
