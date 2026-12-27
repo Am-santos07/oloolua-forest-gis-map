@@ -601,6 +601,9 @@ dashboard_script = f"""
 """
 
 dashboard_script = f"""
+"""
+
+dashboard_script = f"""
 <script>
   const LANDMARKS = {landmarks_json};
   const CAT_COLORS = {category_hex_json};
@@ -746,8 +749,17 @@ m.get_root().header.add_child(folium.Element(dashboard_head))
 m.get_root().html.add_child(folium.Element(dashboard_body))
 
 # 9. Save both HTML outputs
-m.save(str(OUT_HTML))
-m.save(str(OUT_INDEX))
+def save_with_script_at_bottom(folium_map, output_path, script_html):
+    folium_map.save(str(output_path))
+    page = output_path.read_text(encoding="utf-8")
+    if "</html>" in page:
+        page = page.replace("</html>", f"{script_html}\n</html>", 1)
+    else:
+        page += f"\n{script_html}\n"
+    output_path.write_text(page, encoding="utf-8")
+
+save_with_script_at_bottom(m, OUT_HTML, dashboard_script)
+save_with_script_at_bottom(m, OUT_INDEX, dashboard_script)
 print(f"\nDashboard saved to:\n  - {OUT_HTML}\n  - {OUT_INDEX}")
 
 
