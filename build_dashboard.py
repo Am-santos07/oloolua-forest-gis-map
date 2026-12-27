@@ -453,9 +453,48 @@ dashboard_head = """
   }
   body.sidebar-closed .folium-map { left: 0 !important; }
   @media (max-width: 768px) {
-    .header-actions { display: none; }
-    .dashboard-sidebar { width: 275px; }
-    .folium-map { left: 0 !important; }
+    .dashboard-header {
+      height: auto;
+      min-height: 56px;
+      flex-direction: column;
+      align-items: flex-start;
+      padding: 8px 12px 10px 12px;
+      gap: 8px;
+    }
+    .header-left {
+      width: 100%;
+    }
+    .header-title h1 {
+      font-size: 15.5px;
+    }
+    .header-title p {
+      display: none;
+    }
+    .header-actions {
+      display: flex;
+      width: 100%;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: none;
+      gap: 6px;
+      padding-bottom: 2px;
+    }
+    .header-actions::-webkit-scrollbar {
+      display: none;
+    }
+    .nav-pill {
+      flex-shrink: 0;
+      font-size: 11.5px;
+      padding: 5px 10px;
+    }
+    .dashboard-sidebar {
+      top: 94px;
+      width: 275px;
+    }
+    .folium-map {
+      top: 94px !important;
+      left: 0 !important;
+    }
   }
 </style>
 """
@@ -702,6 +741,7 @@ m.get_root().html.add_child(folium.Element(dashboard_body))
 m.save(str(OUT_HTML))
 m.save(str(OUT_INDEX))
 print(f"\nDashboard saved to:\n  - {OUT_HTML}\n  - {OUT_INDEX}")
+
 
 
 
