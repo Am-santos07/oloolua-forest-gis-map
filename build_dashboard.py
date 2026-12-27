@@ -602,9 +602,23 @@ dashboard_script = f"""
     const map = getLeafletMap();
     const marker = LANDMARK_MARKERS[name];
     if (!map) return;
+
+    // If this landmark belongs to a hidden layer, switch it on first
+    const item = LANDMARKS.find(l => l.name === name);
+    if (item && LAYER_GROUPS[item.category]) {{
+      const layer = LAYER_GROUPS[item.category];
+      if (!map.hasLayer(layer)) {{
+        map.addLayer(layer);
+        const cb = document.querySelector(`.legend-toggle input[data-layer="${{item.category}}"]`);
+        if (cb) cb.checked = true;
+      }}
+    }}
+
     map.once("moveend", () => {{
       if (marker && map.hasLayer(marker)) marker.openPopup();
     }});
+    map.flyTo([lat, lon], zoom, {{ duration: 0.8 }});
+  }});
     map.flyTo([lat, lon], zoom, {{ duration: 0.8 }});
   }}
 
@@ -688,6 +702,7 @@ m.get_root().html.add_child(folium.Element(dashboard_body))
 m.save(str(OUT_HTML))
 m.save(str(OUT_INDEX))
 print(f"\nDashboard saved to:\n  - {OUT_HTML}\n  - {OUT_INDEX}")
+
 
 
 
