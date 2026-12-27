@@ -491,6 +491,7 @@ dashboard_head = """
       top: 94px;
       width: 275px;
     }
+    .leaflet-control-minimap { display: none !important; }
     .folium-map {
       top: 94px !important;
       left: 0 !important;
@@ -741,6 +742,7 @@ m.get_root().html.add_child(folium.Element(dashboard_body))
 m.save(str(OUT_HTML))
 m.save(str(OUT_INDEX))
 print(f"\nDashboard saved to:\n  - {OUT_HTML}\n  - {OUT_INDEX}")
+
 
 
 
