@@ -661,8 +661,6 @@ dashboard_script = f"""
       if (marker && map.hasLayer(marker)) marker.openPopup();
     }});
     map.flyTo([lat, lon], zoom, {{ duration: 0.8 }});
-  }});
-    map.flyTo([lat, lon], zoom, {{ duration: 0.8 }});
   }}
 
   function escapeHtml(text) {{
