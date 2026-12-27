@@ -258,12 +258,13 @@ marker_map_js = "{\n" + ",\n".join(f'    {json.dumps(name)}: {var_name}' for nam
 
 point_legend_html = "\n".join(
     f"""
-    <div class="legend-item">
+    <label class="legend-item legend-toggle">
+      <input type="checkbox" checked data-layer="{cat}">
       <span class="legend-icon-badge" style="background: {s['hex']};">
         <i class="fa fa-{s['icon']}"></i>
       </span>
       <span>{cat}</span>
-    </div>"""
+    </label>"""
     for cat, s in CATEGORY_STYLES.items()
 )
 
@@ -556,26 +557,31 @@ dashboard_body = f"""
     <h3>Map Legend</h3>
 
     <div class="legend-group-label">Boundaries &amp; Linear Features</div>
-    <div class="legend-item">
+    <label class="legend-item legend-toggle">
+      <input type="checkbox" checked data-layer="boundary">
       <span class="legend-poly" style="background: rgba(46,125,50,0.28); border: 2px solid {SYMBOLOGY['boundary']['stroke']};"></span>
       <span>{SYMBOLOGY['boundary']['label']}</span>
-    </div>
-    <div class="legend-item">
+    </label>
+    <label class="legend-item legend-toggle">
+      <input type="checkbox" checked data-layer="trails">
       <span class="legend-line" style="border-top: 3px dashed {SYMBOLOGY['trails']['color']};"></span>
       <span>{SYMBOLOGY['trails']['label']}</span>
-    </div>
-    <div class="legend-item">
+    </label>
+    <label class="legend-item legend-toggle">
+      <input type="checkbox" checked data-layer="water">
       <span class="legend-line" style="border-top: 3px solid {SYMBOLOGY['water']['color']};"></span>
       <span>{SYMBOLOGY['water']['label']}</span>
-    </div>
-    <div class="legend-item">
+    </label>
+    <label class="legend-item legend-toggle">
+      <input type="checkbox" checked data-layer="sgr">
       <span class="legend-line" style="border-top: 3px dashed {SYMBOLOGY['sgr']['color']};"></span>
       <span>{SYMBOLOGY['sgr']['label']}</span>
-    </div>
-    <div class="legend-item">
+    </label>
+    <label class="legend-item legend-toggle">
+      <input type="checkbox" data-layer="roads">
       <span class="legend-line" style="border-top: 3px solid {SYMBOLOGY['roads']['color']};"></span>
-      <span>{SYMBOLOGY['roads']['label']} (off by default)</span>
-    </div>
+      <span>{SYMBOLOGY['roads']['label']}</span>
+    </label>
 
     <div class="legend-group-label">Points of Interest</div>
     {point_legend_html}
