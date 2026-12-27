@@ -90,9 +90,8 @@ if "block_id" not in blocks.columns:
 forest_zone = blocks.geometry.union_all().buffer(0.0012)
 trail_types = ["path", "footway", "track", "cycleway", "bridleway", "steps", "unclassified"]
 
-trails = roads_trails[
-    roads_trails["highway"].isin(trail_types) & roads_trails.intersects(forest_zone)
-].copy()
+candidate_trails = roads_trails[roads_trails["highway"].isin(trail_types)].copy()
+trails = gpd.clip(candidate_trails, blocks).copy()
 trails["name"] = trails["name"].fillna("Forest Trail / Track")
 
 perimeter_roads = roads_trails[
@@ -689,6 +688,7 @@ m.get_root().html.add_child(folium.Element(dashboard_body))
 m.save(str(OUT_HTML))
 m.save(str(OUT_INDEX))
 print(f"\nDashboard saved to:\n  - {OUT_HTML}\n  - {OUT_INDEX}")
+
 
 
 
