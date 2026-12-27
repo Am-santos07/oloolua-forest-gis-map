@@ -689,9 +689,16 @@ dashboard_script = f"""
     const container = document.getElementById("landmarkList");
     container.innerHTML = "";
     const q = filterText.trim().toLowerCase();
-    LANDMARKS.filter(item =>
+    const matches = LANDMARKS.filter(item =>
       item.name.toLowerCase().includes(q) || item.category.toLowerCase().includes(q)
-    ).forEach(item => {{
+    );
+
+    if (matches.length === 0) {{
+      container.innerHTML = '<div style="font-size: 12px; color: #78909c; text-align: center; padding: 12px 4px;">No landmarks found</div>';
+      return;
+    }}
+
+    matches.forEach(item => {{
       const color = CAT_COLORS[item.category] || "#2e7d32";
       const icon = CAT_ICONS[item.category] || "map-marker";
       const btn = document.createElement("button");
@@ -742,6 +749,7 @@ m.get_root().html.add_child(folium.Element(dashboard_body))
 m.save(str(OUT_HTML))
 m.save(str(OUT_INDEX))
 print(f"\nDashboard saved to:\n  - {OUT_HTML}\n  - {OUT_INDEX}")
+
 
 
 
