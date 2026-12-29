@@ -1,0 +1,456 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2">
+  <Document>
+    <name>Oloolua Forest Validation Points (Blind)</name>
+    <Placemark>
+      <name>P001</name>
+      <description>Blind validation point P001 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.707498,-1.361923,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P002</name>
+      <description>Blind validation point P002 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.704536,-1.359479,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P003</name>
+      <description>Blind validation point P003 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.681645,-1.345897,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P004</name>
+      <description>Blind validation point P004 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.684609,-1.345358,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P005</name>
+      <description>Blind validation point P005 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.699679,-1.366525,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P006</name>
+      <description>Blind validation point P006 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.692937,-1.371943,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P007</name>
+      <description>Blind validation point P007 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.703708,-1.380089,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P008</name>
+      <description>Blind validation point P008 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.707217,-1.373313,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P009</name>
+      <description>Blind validation point P009 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.704523,-1.373310,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P010</name>
+      <description>Blind validation point P010 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.706689,-1.361651,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P011</name>
+      <description>Blind validation point P011 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.706407,-1.375753,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P012</name>
+      <description>Blind validation point P012 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.694024,-1.362452,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P013</name>
+      <description>Blind validation point P013 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.708018,-1.380907,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P014</name>
+      <description>Blind validation point P014 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.688644,-1.353226,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P015</name>
+      <description>Blind validation point P015 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.700496,-1.356763,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P016</name>
+      <description>Blind validation point P016 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.704269,-1.356224,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P017</name>
+      <description>Blind validation point P017 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.710448,-1.376299,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P018</name>
+      <description>Blind validation point P018 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.704535,-1.360021,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P019</name>
+      <description>Blind validation point P019 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.689450,-1.354854,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P020</name>
+      <description>Blind validation point P020 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.696177,-1.365709,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P021</name>
+      <description>Blind validation point P021 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.684340,-1.345629,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P022</name>
+      <description>Blind validation point P022 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.712616,-1.363555,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P023</name>
+      <description>Blind validation point P023 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.706421,-1.360566,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P024</name>
+      <description>Blind validation point P024 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.696186,-1.355674,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P025</name>
+      <description>Blind validation point P025 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.707486,-1.373855,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P026</name>
+      <description>Blind validation point P026 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.704785,-1.380633,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P027</name>
+      <description>Blind validation point P027 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.711266,-1.366265,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P028</name>
+      <description>Blind validation point P028 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.690530,-1.353228,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P029</name>
+      <description>Blind validation point P029 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.701035,-1.357577,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P030</name>
+      <description>Blind validation point P030 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.701571,-1.360290,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P031</name>
+      <description>Blind validation point P031 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.703719,-1.368157,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P032</name>
+      <description>Blind validation point P032 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.703173,-1.375478,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P033</name>
+      <description>Blind validation point P033 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.694557,-1.369233,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P034</name>
+      <description>Blind validation point P034 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.694023,-1.363537,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P035</name>
+      <description>Blind validation point P035 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.687838,-1.350242,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P036</name>
+      <description>Blind validation point P036 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.703449,-1.369241,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P037</name>
+      <description>Blind validation point P037 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.715306,-1.368168,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P038</name>
+      <description>Blind validation point P038 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.708563,-1.375212,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P039</name>
+      <description>Blind validation point P039 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.713959,-1.367353,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P040</name>
+      <description>Blind validation point P040 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.708831,-1.376297,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P041</name>
+      <description>Blind validation point P041 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.687840,-1.347802,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P042</name>
+      <description>Blind validation point P042 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.711539,-1.362740,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P043</name>
+      <description>Blind validation point P043 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.694832,-1.362724,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P044</name>
+      <description>Blind validation point P044 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.708021,-1.378466,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P045</name>
+      <description>Blind validation point P045 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.684074,-1.341018,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P046</name>
+      <description>Blind validation point P046 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.708558,-1.380636,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P047</name>
+      <description>Blind validation point P047 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.691605,-1.356212,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P048</name>
+      <description>Blind validation point P048 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.702371,-1.369240,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P049</name>
+      <description>Blind validation point P049 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.718539,-1.368984,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P050</name>
+      <description>Blind validation point P050 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.705326,-1.378464,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P051</name>
+      <description>Blind validation point P051 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.696442,-1.369506,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P052</name>
+      <description>Blind validation point P052 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.709369,-1.377112,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P053</name>
+      <description>Blind validation point P053 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.696727,-1.353505,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P054</name>
+      <description>Blind validation point P054 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.689989,-1.355126,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P055</name>
+      <description>Blind validation point P055 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.706134,-1.379278,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P056</name>
+      <description>Blind validation point P056 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.703439,-1.379275,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P057</name>
+      <description>Blind validation point P057 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.683800,-1.346171,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P058</name>
+      <description>Blind validation point P058 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.681644,-1.346440,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P059</name>
+      <description>Blind validation point P059 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.685420,-1.342375,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P060</name>
+      <description>Blind validation point P060 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.708297,-1.371687,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P061</name>
+      <description>Blind validation point P061 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.711803,-1.368707,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P062</name>
+      <description>Blind validation point P062 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.708027,-1.372229,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P063</name>
+      <description>Blind validation point P063 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.682183,-1.346169,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P064</name>
+      <description>Blind validation point P064 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.684886,-1.338036,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P065</name>
+      <description>Blind validation point P065 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.709374,-1.371959,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P066</name>
+      <description>Blind validation point P066 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.708025,-1.374398,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P067</name>
+      <description>Blind validation point P067 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.696710,-1.371404,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P068</name>
+      <description>Blind validation point P068 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.685145,-1.348884,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P069</name>
+      <description>Blind validation point P069 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.697523,-1.366523,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P070</name>
+      <description>Blind validation point P070 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.710989,-1.374401,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P071</name>
+      <description>Blind validation point P071 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.690532,-1.351330,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P072</name>
+      <description>Blind validation point P072 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.706133,-1.379820,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P073</name>
+      <description>Blind validation point P073 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.696177,-1.365166,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P074</name>
+      <description>Blind validation point P074 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.706141,-1.371956,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P075</name>
+      <description>Blind validation point P075 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.703995,-1.361377,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P076</name>
+      <description>Blind validation point P076 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.705344,-1.359480,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P077</name>
+      <description>Blind validation point P077 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.706140,-1.372769,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P078</name>
+      <description>Blind validation point P078 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.695378,-1.355945,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P079</name>
+      <description>Blind validation point P079 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.709920,-1.364637,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P080</name>
+      <description>Blind validation point P080 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.683800,-1.346713,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P081</name>
+      <description>Blind validation point P081 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.707481,-1.379008,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P082</name>
+      <description>Blind validation point P082 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.707218,-1.372499,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P083</name>
+      <description>Blind validation point P083 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.693485,-1.362723,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P084</name>
+      <description>Blind validation point P084 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.685684,-1.348884,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P085</name>
+      <description>Blind validation point P085 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.699683,-1.362458,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P086</name>
+      <description>Blind validation point P086 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.706134,-1.378464,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P087</name>
+      <description>Blind validation point P087 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.700216,-1.367882,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P088</name>
+      <description>Blind validation point P088 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.697524,-1.365167,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P089</name>
+      <description>Blind validation point P089 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.709366,-1.380095,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>P090</name>
+      <description>Blind validation point P090 (compare ~2015 vs 2025/2026)</description>
+      <Point><coordinates>36.698058,-1.370863,0</coordinates></Point>
+    </Placemark>
+  </Document>
+</kml>
