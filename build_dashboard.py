@@ -1,17 +1,26 @@
 ﻿import html
 import json
+import math
 from pathlib import Path
-import geopandas as gpd
-import pandas as pd
-import folium
-from folium.plugins import Fullscreen, MiniMap, LocateControl
 
-# 1. File paths
-BASE_DIR = Path(r"C:\Users\Administrator\oloolua-forest-gis-map")
+import folium
+import geopandas as gpd
+import numpy as np
+import pandas as pd
+import rasterio
+from folium.plugins import Fullscreen, LocateControl, MiniMap
+from rasterio.features import shapes
+from shapely.geometry import shape
+
+# 1. File paths (portable relative to repo root)
+BASE_DIR = Path(__file__).resolve().parent
 GPKG_PATH = BASE_DIR / "oloolua_forest.gpkg"
+ANALYSIS_DIR = BASE_DIR / "analysis_outputs"
 OUT_HTML = BASE_DIR / "oloolua_interactive_map.html"
 OUT_INDEX = BASE_DIR / "index.html"
-METRIC_CRS = "EPSG:32737"  # Arc/WGS 84 UTM Zone 37S for accurate Nairobi/Kajiado meters
+METRIC_CRS = "EPSG:32737"  # WGS 84 / UTM Zone 37S
+WGS_CRS = "EPSG:4326"
+CLASSES = ["Loss", "No Change", "Gain"]
 
 # 2. Central Symbology Palette (single source of truth for map + legend + popups)
 SYMBOLOGY = {
@@ -73,21 +82,111 @@ CATEGORY_STYLES = {
     },
 }
 
-# 3. Load layers from your local GeoPackage
-blocks = gpd.read_file(GPKG_PATH, layer="forest_blocks").to_crs("EPSG:4326")
-roads_trails = gpd.read_file(GPKG_PATH, layer="roads_and_trails").to_crs("EPSG:4326")
-sgr = gpd.read_file(GPKG_PATH, layer="sgr_railway").to_crs("EPSG:4326")
-water = gpd.read_file(GPKG_PATH, layer="waterways").to_crs("EPSG:4326")
+TIER_STYLES = {
+    "High": {"fill": "#b91c1c", "stroke": "#450a0a"},
+    "Medium": {"fill": "#f59e0b", "stroke": "#78350f"},
+    "Low": {"fill": "#facc15", "stroke": "#713f12"},
+}
 
-# Calculate polygon areas in UTM Zone 37S
+BAND_STYLES = {
+    "0-50m": {"fill": "#b91c1c", "stroke": "#7f1d1d", "opacity": 0.42},
+    "50-100m": {"fill": "#ea580c", "stroke": "#9a3412", "opacity": 0.34},
+    "100-250m": {"fill": "#f59e0b", "stroke": "#92400e", "opacity": 0.25},
+    "250-500m": {"fill": "#64748b", "stroke": "#334155", "opacity": 0.18},
+    ">500m": {"fill": "#475569", "stroke": "#1e293b", "opacity": 0.13},
+}
+
+
+def union_all(geoms):
+    return geoms.union_all() if hasattr(geoms, "union_all") else geoms.unary_union
+
+
+def normalize_label(raw):
+    text = str(raw).strip().lower()
+    if text in {"loss", "l", "-1"}:
+        return "Loss"
+    if text in {"no change", "nochange", "nc", "unchanged", "stable", "0"}:
+        return "No Change"
+    if text in {"gain", "g", "1"}:
+        return "Gain"
+    return None
+
+
+def vectorize_change_class(tif_path, target_code, clip_gdf_utm):
+    with rasterio.open(tif_path) as src:
+        arr = src.read(1)
+        tf = src.transform
+        src_crs = src.crs
+    mask = arr == target_code
+    polys = [
+        shape(g).buffer(0)
+        for g, val in shapes(mask.astype(np.uint8), mask=mask, transform=tf)
+        if int(val) == 1
+    ]
+    if not polys:
+        return gpd.GeoDataFrame(columns=["class_code", "area_ha", "geometry"], crs=WGS_CRS)
+    gdf = gpd.GeoDataFrame(
+        {"class_code": [target_code] * len(polys), "geometry": polys}, crs=src_crs
+    ).to_crs(METRIC_CRS)
+    gdf = gpd.clip(gdf, clip_gdf_utm).explode(index_parts=False)
+    gdf = gdf[(gdf.geometry.geom_type == "Polygon") & (~gdf.geometry.is_empty)].copy()
+    dissolved = union_all(gdf.geometry)
+    out = gpd.GeoDataFrame(
+        {"class_code": [target_code], "geometry": [dissolved]}, crs=METRIC_CRS
+    )
+    out["area_ha"] = (out.geometry.area / 10_000.0).round(2)
+    return out.to_crs(WGS_CRS)
+
+
+def compute_weighted_accuracy(cm_csv, area_map):
+    cm_full = pd.read_csv(cm_csv, index_col=0)
+    cm = cm_full.loc[CLASSES, CLASSES].astype(float)
+    n_total = int(cm.values.sum())
+    diag_correct = int(sum(cm.loc[c, c] for c in CLASSES))
+    total_area = sum(area_map.values())
+    weights = {c: area_map[c] / total_area for c in CLASSES}
+
+    weighted_oa = 0.0
+    var_o = 0.0
+    loss_user = 0.0
+    gain_user = 0.0
+    for c in CLASSES:
+        n_i = float(cm.loc[c].sum())
+        if n_i == 0:
+            continue
+        u_i = float(cm.loc[c, c]) / n_i
+        weighted_oa += weights[c] * u_i
+        if n_i > 1:
+            var_o += (weights[c] ** 2) * (u_i * (1.0 - u_i) / (n_i - 1.0))
+        if c == "Loss":
+            loss_user = 100.0 * u_i
+        if c == "Gain":
+            gain_user = 100.0 * u_i
+
+    return {
+        "n_total": n_total,
+        "diag_correct": diag_correct,
+        "simple_oa": round(100.0 * diag_correct / n_total, 1) if n_total else 0.0,
+        "weighted_oa": round(100.0 * weighted_oa, 1),
+        "ci95": round(100.0 * 1.96 * math.sqrt(max(var_o, 0.0)), 1),
+        "loss_user": round(loss_user, 1),
+        "gain_user": round(gain_user, 1),
+    }
+
+
+# 3. Load core vector layers from GeoPackage
+blocks = gpd.read_file(GPKG_PATH, layer="forest_blocks").to_crs(WGS_CRS)
+roads_trails = gpd.read_file(GPKG_PATH, layer="roads_and_trails").to_crs(WGS_CRS)
+sgr = gpd.read_file(GPKG_PATH, layer="sgr_railway").to_crs(WGS_CRS)
+water = gpd.read_file(GPKG_PATH, layer="waterways").to_crs(WGS_CRS)
+
 blocks_utm = blocks.to_crs(METRIC_CRS)
 blocks["block_ha"] = (blocks_utm.geometry.area / 10_000).round(2)
-
 if "block_id" not in blocks.columns:
     blocks["block_id"] = [f"OLOLUA_{i + 1}" for i in range(len(blocks))]
 
 # 4. Separate internal trails from surrounding boundary roads
-forest_zone = blocks.geometry.union_all().buffer(0.0012)
+forest_zone = union_all(blocks.geometry).buffer(0.0012)
 trail_types = ["path", "footway", "track", "cycleway", "bridleway", "steps", "unclassified"]
 
 candidate_trails = roads_trails[roads_trails["highway"].isin(trail_types)].copy()
@@ -99,14 +198,66 @@ perimeter_roads = roads_trails[
 ].copy()
 perimeter_roads["name"] = perimeter_roads["name"].fillna("Boundary Road")
 
-# 5. Load Landmarks directly from the GeoPackage (single source of truth)
-landmarks_gdf = gpd.read_file(GPKG_PATH, layer="landmarks").to_crs("EPSG:4326")
+# 5. Load landmarks directly from GeoPackage
+landmarks_gdf = gpd.read_file(GPKG_PATH, layer="landmarks").to_crs(WGS_CRS)
 landmarks_gdf["lon"] = landmarks_gdf.geometry.x
 landmarks_gdf["lat"] = landmarks_gdf.geometry.y
 landmarks_df = pd.DataFrame(landmarks_gdf.drop(columns="geometry"))
 landmarks_data = landmarks_df[["name", "category", "lat", "lon", "desc", "tip"]].to_dict(orient="records")
 
-# 6. Compute Actual GIS Statistics from Spatial Datasets
+# 6. Load Steps 3-6 SGR Impact, Restoration & Validation outputs
+s3_df = pd.read_csv(ANALYSIS_DIR / "step3_change_summary.csv")
+s3_main = s3_df[(s3_df["Comparison"] == "2015_to_2026") & (s3_df["Threshold"] == "+/-0.10")].iloc[0]
+loss_ha = round(float(s3_main["Loss_ha"]), 2)
+loss_pct = round(float(s3_main["Loss_pct"]), 1)
+gain_ha = round(float(s3_main["Gain_ha"]), 2)
+nochange_ha = round(float(s3_main["NoChange_ha"]), 2)
+
+change_tif = ANALYSIS_DIR / "step3_change_2015_to_2026_30m.tif"
+loss_gdf = vectorize_change_class(change_tif, -1, blocks_utm)
+gain_gdf = vectorize_change_class(change_tif, 1, blocks_utm)
+
+bands_df = pd.read_csv(ANALYSIS_DIR / "step4_sgr_distance_bands.csv")
+bands_gdf = gpd.read_file(ANALYSIS_DIR / "step4_distance_bands.gpkg", layer="sgr_distance_bands").to_crs(WGS_CRS)
+bands_gdf = bands_gdf.merge(bands_df, left_on="band", right_on="Distance_Band", how="left")
+
+near_pct = float(bands_df.loc[bands_df["Distance_Band"] == "0-50m", "Loss_pct_2015"].iloc[0])
+far_pct = float(bands_df.loc[bands_df["Distance_Band"] == ">500m", "Loss_pct_2015"].iloc[0])
+sgr_ratio = round(near_pct / far_pct, 1) if far_pct > 0 else 0.0
+near_loss_ha = float(bands_df.loc[bands_df["Distance_Band"] == "0-50m", "Loss_ha_2015"].iloc[0])
+near_share_pct = round(100.0 * near_loss_ha / loss_ha, 1) if loss_ha > 0 else 0.0
+max_band_pct = max(float(bands_df["Loss_pct_2015"].max()), 1.0)
+
+priority_gdf = gpd.read_file(ANALYSIS_DIR / "step5_restoration_priority_sites.gpkg", layer="priority_sites").to_crs(WGS_CRS)
+priority_gdf = priority_gdf.sort_values(["rank"]).reset_index(drop=True)
+n_sites = int(len(priority_gdf))
+sites_total_ha = round(float(priority_gdf["area_ha"].sum()), 2)
+tier_counts = priority_gdf["tier"].value_counts().to_dict()
+n_high = int(tier_counts.get("High", 0))
+n_med = int(tier_counts.get("Medium", 0))
+n_low = int(tier_counts.get("Low", 0))
+
+acc = compute_weighted_accuracy(
+    ANALYSIS_DIR / "step6_confusion_matrix.csv",
+    {"Loss": loss_ha, "No Change": nochange_ha, "Gain": gain_ha},
+)
+
+blind_df = pd.read_csv(ANALYSIS_DIR / "step6_blind_check.csv", dtype=str).fillna("")
+key_df = pd.read_csv(ANALYSIS_DIR / "step6_sample_key.csv")
+blind_df["Sample_ID"] = blind_df["Sample_ID"].str.strip()
+key_df["Sample_ID"] = key_df["Sample_ID"].astype(str).str.strip()
+val_df = blind_df.merge(
+    key_df[["Sample_ID", "Predicted_Class", "ndvi_2015", "ndvi_2026", "dndvi", "dist_to_sgr_m"]],
+    on="Sample_ID",
+    how="inner",
+)
+val_df["Obs_Clean"] = val_df["Observed_Class"].apply(normalize_label)
+val_df = val_df[val_df["Obs_Clean"].notna()].copy()
+val_df["lat"] = pd.to_numeric(val_df["lat"], errors="coerce")
+val_df["lon"] = pd.to_numeric(val_df["lon"], errors="coerce")
+val_df = val_df.dropna(subset=["lat", "lon"]).copy()
+
+# 7. Compute core GIS statistics
 total_ha = round(float(blocks_utm.geometry.area.sum() / 10_000), 2)
 total_trail_km = round(float(trails.to_crs(METRIC_CRS).geometry.length.sum() / 1_000), 2)
 num_trail_segments = int(len(trails))
@@ -117,17 +268,17 @@ num_natural = int((landmarks_df["category"] == "Natural & Historical").sum())
 num_safety = int((landmarks_df["category"] == "Trail & SGR Safety").sum())
 total_landmarks = int(len(landmarks_df))
 
-print("=== Computed Oloolua Forest GIS Statistics ===")
+print("=== Computed Oloolua Forest GIS & Analysis Statistics ===")
 print(f"Total Mapped Forest Area : {total_ha} ha")
-print(f"Total Trail Length       : {total_trail_km} km ({num_trail_segments} segments)")
-print(f"Access Gates             : {num_gates}")
-print(f"Mapped Facilities        : {num_facilities}")
-print(f"Conservation Sites       : {num_conservation}")
-print(f"Natural & Historical     : {num_natural}")
-print(f"Trail & SGR Safety       : {num_safety}")
-print(f"Total Mapped Landmarks   : {total_landmarks}")
+print(f"Total Trail Length       : {total_trail_km} km ({num_trail_segments} segments: paths/tracks/uncl.)")
+print(f"Total Mapped Landmarks   : {total_landmarks} ({num_gates} gates, {num_facilities} facilities, {num_conservation} conservation)")
+print(f"2015-2026 Canopy Loss    : {loss_ha} ha ({loss_pct}% | vectorized {float(loss_gdf['area_ha'].sum()):.2f} ha)")
+print(f"2015-2026 Apparent Gain  : {gain_ha} ha (vectorized {float(gain_gdf['area_ha'].sum()):.2f} ha)")
+print(f"0-50m SGR Loss Rate      : {near_pct}% ({sgr_ratio}x vs >500m | {near_share_pct}% of all loss)")
+print(f"Restoration Priority     : {n_sites} sites ({sites_total_ha} ha | {n_high} High, {n_med} Med, {n_low} Low)")
+print(f"Validation Accuracy      : {acc['weighted_oa']}% +/- {acc['ci95']}% (n={acc['n_total']}, Loss UA {acc['loss_user']}%)")
 
-# 7. Build Folium Map
+# 8. Build Folium Map (bottom-to-top overlay order)
 CENTER = [-1.3630, 36.7060]
 m = folium.Map(location=CENTER, zoom_start=14, tiles=None, control_scale=True)
 
@@ -145,7 +296,7 @@ folium.TileLayer(
     overlay=False,
 ).add_to(m)
 
-# Vector layers using SYMBOLOGY
+# Base boundary
 fg_blocks = folium.FeatureGroup(name=f"Gazetted Forest Boundary ({total_ha} ha)", show=True)
 folium.GeoJson(
     blocks,
@@ -153,11 +304,132 @@ folium.GeoJson(
         "fillColor": SYMBOLOGY["boundary"]["fill"],
         "color": SYMBOLOGY["boundary"]["stroke"],
         "weight": 2.5,
-        "fillOpacity": 0.22,
+        "fillOpacity": 0.20,
     },
     tooltip=folium.GeoJsonTooltip(fields=["block_id", "block_ha"], aliases=["Forest:", "Area (ha):"]),
 ).add_to(fg_blocks)
 fg_blocks.add_to(m)
+
+# Step 4: SGR distance bands (off by default to keep satellite view crisp)
+fg_bands = folium.FeatureGroup(name="SGR Distance Bands (Step 4)", show=False)
+folium.GeoJson(
+    bands_gdf,
+    style_function=lambda f: {
+        "fillColor": BAND_STYLES.get(f["properties"].get("band"), {}).get("fill", "#64748b"),
+        "color": BAND_STYLES.get(f["properties"].get("band"), {}).get("stroke", "#334155"),
+        "weight": 1.2,
+        "fillOpacity": BAND_STYLES.get(f["properties"].get("band"), {}).get("opacity", 0.2),
+    },
+    tooltip=folium.GeoJsonTooltip(
+        fields=["band", "Forest_ha", "Loss_ha_2015", "Loss_pct_2015", "Severe_pct_2015", "Median_dNDVI_2015"],
+        aliases=["SGR band:", "Forest (ha):", "Loss (ha):", "Loss (%):", "Severe <= -0.15 (%):", "Median dNDVI:"],
+    ),
+).add_to(fg_bands)
+fg_bands.add_to(m)
+
+# Step 3: Apparent Gain (off by default — low User's accuracy caveat)
+fg_gain = folium.FeatureGroup(name=f"Apparent Gain 2015-2026 ({gain_ha} ha, unconfirmed)", show=False)
+if not gain_gdf.empty:
+    folium.GeoJson(
+        gain_gdf,
+        style_function=lambda f: {
+            "fillColor": "#22c55e",
+            "color": "#15803d",
+            "weight": 0.8,
+            "fillOpacity": 0.42,
+        },
+        tooltip=f"Apparent NDVI Gain (2015-2026): {gain_ha} ha total — unconfirmed ({acc['gain_user']}% User's acc.)",
+    ).add_to(fg_gain)
+fg_gain.add_to(m)
+
+# Step 3: Canopy Loss (on by default)
+fg_loss = folium.FeatureGroup(name=f"Canopy Loss 2015-2026 ({loss_ha} ha)", show=True)
+if not loss_gdf.empty:
+    folium.GeoJson(
+        loss_gdf,
+        style_function=lambda f: {
+            "fillColor": "#dc2626",
+            "color": "#991b1b",
+            "weight": 0.7,
+            "fillOpacity": 0.40,
+        },
+        tooltip=f"Canopy Loss 2015-2026 (dNDVI <= -0.10): {loss_ha} ha ({loss_pct}% of forest)",
+    ).add_to(fg_loss)
+fg_loss.add_to(m)
+
+# Step 5: Ranked Restoration Priority Sites (on by default, clickable popups)
+fg_priority = folium.FeatureGroup(name=f"Restoration Priority Sites ({n_sites} patches)", show=True)
+site_js_refs = {}
+for _, row in priority_gdf.iterrows():
+    rank = int(row["rank"])
+    tier = str(row["tier"])
+    tstyle = TIER_STYLES.get(tier, TIER_STYLES["Low"])
+    lat_val = float(row["lat"])
+    lon_val = float(row["lon"])
+    score_val = float(row["priority_score"])
+    area_val = float(row["area_ha"])
+    surv_val = float(row["surrounding_forest_pct"])
+    trail_m = float(row["dist_to_trail_m"])
+    sgr_m = float(row["dist_to_sgr_m"])
+    zone_txt = html.escape(str(row["zone"]))
+    gmaps_url = f"https://www.google.com/maps?q={lat_val:.6f},{lon_val:.6f}&t=k&z=18"
+
+    popup_html = f"""
+    <div style="font-family: 'Segoe UI', Arial, sans-serif; width: 255px; line-height: 1.45;">
+      <span style="display:inline-block; background:{tstyle['fill']}; color:#fff; padding:2px 8px; border-radius:12px; font-size:11px; font-weight:700;">
+        Rank #{rank} &bull; {html.escape(tier)} Priority
+      </span>
+      <h4 style="margin:7px 0 5px 0; color:#1b4332; font-size:14px;">Score: {score_val:.3f} &bull; {area_val:.2f} ha</h4>
+      <table style="width:100%; font-size:12px; color:#263238; border-collapse:collapse;">
+        <tr><td style="padding:2px 0; color:#607d8b;">Zone</td><td style="text-align:right; font-weight:600;">{zone_txt}</td></tr>
+        <tr><td style="padding:2px 0; color:#607d8b;">Surviving forest (60 m)</td><td style="text-align:right; font-weight:600;">{surv_val:.1f}%</td></tr>
+        <tr><td style="padding:2px 0; color:#607d8b;">Distance to trail</td><td style="text-align:right; font-weight:600;">{trail_m:.1f} m</td></tr>
+        <tr><td style="padding:2px 0; color:#607d8b;">Distance to SGR</td><td style="text-align:right; font-weight:600;">{sgr_m:.1f} m</td></tr>
+        <tr><td style="padding:2px 0; color:#607d8b;">Coordinates</td><td style="text-align:right;">{lat_val:.5f}, {lon_val:.5f}</td></tr>
+      </table>
+      <div style="margin-top:7px;">
+        <a href="{gmaps_url}" target="_blank" rel="noopener" style="font-size:11.5px; color:#1565c0; font-weight:600; text-decoration:none;">
+          Open patch in Google Maps &rarr;
+        </a>
+      </div>
+    </div>
+    """
+    feat = {
+        "type": "Feature",
+        "properties": {"rank": rank, "tier": tier},
+        "geometry": row.geometry.__geo_interface__,
+    }
+    gj = folium.GeoJson(
+        feat,
+        style_function=lambda f, fc=tstyle["fill"], sc=tstyle["stroke"]: {
+            "fillColor": fc,
+            "color": sc,
+            "weight": 1.6,
+            "fillOpacity": 0.65,
+        },
+        highlight_function=lambda f: {"weight": 3, "fillOpacity": 0.85},
+        tooltip=f"#{rank} ({tier}) — {area_val:.2f} ha | Score {score_val:.3f}",
+        popup=folium.Popup(popup_html, max_width=285),
+    ).add_to(fg_priority)
+    site_js_refs[str(rank)] = gj.get_name()
+fg_priority.add_to(m)
+
+# Base linear infrastructure layers
+fg_roads = folium.FeatureGroup(name=SYMBOLOGY["roads"]["label"], show=False)
+folium.GeoJson(
+    perimeter_roads,
+    style_function=lambda f: {"color": SYMBOLOGY["roads"]["color"], "weight": 2.5},
+    tooltip=folium.GeoJsonTooltip(fields=["name", "highway"], aliases=["Road:", "Class:"]),
+).add_to(fg_roads)
+fg_roads.add_to(m)
+
+fg_water = folium.FeatureGroup(name=SYMBOLOGY["water"]["label"], show=True)
+folium.GeoJson(
+    water,
+    style_function=lambda f: {"color": SYMBOLOGY["water"]["color"], "weight": 2.8},
+    tooltip=folium.GeoJsonTooltip(fields=["name", "waterway"], aliases=["Waterway:", "Type:"]),
+).add_to(fg_water)
+fg_water.add_to(m)
 
 fg_trails = folium.FeatureGroup(name=f"{SYMBOLOGY['trails']['label']} ({total_trail_km} km)", show=True)
 folium.GeoJson(
@@ -171,28 +443,6 @@ folium.GeoJson(
 ).add_to(fg_trails)
 fg_trails.add_to(m)
 
-fg_roads = folium.FeatureGroup(name=SYMBOLOGY["roads"]["label"], show=False)
-folium.GeoJson(
-    perimeter_roads,
-    style_function=lambda f: {
-        "color": SYMBOLOGY["roads"]["color"],
-        "weight": 2.5,
-    },
-    tooltip=folium.GeoJsonTooltip(fields=["name", "highway"], aliases=["Road:", "Class:"]),
-).add_to(fg_roads)
-fg_roads.add_to(m)
-
-fg_water = folium.FeatureGroup(name=SYMBOLOGY["water"]["label"], show=True)
-folium.GeoJson(
-    water,
-    style_function=lambda f: {
-        "color": SYMBOLOGY["water"]["color"],
-        "weight": 2.8,
-    },
-    tooltip=folium.GeoJsonTooltip(fields=["name", "waterway"], aliases=["Waterway:", "Type:"]),
-).add_to(fg_water)
-fg_water.add_to(m)
-
 fg_sgr = folium.FeatureGroup(name=SYMBOLOGY["sgr"]["label"], show=True)
 folium.GeoJson(
     sgr,
@@ -205,11 +455,47 @@ folium.GeoJson(
 ).add_to(fg_sgr)
 fg_sgr.add_to(m)
 
-# Landmark markers using CATEGORY_STYLES
+# Step 6: Validation Points (off by default)
+fg_validation = folium.FeatureGroup(name=f"Validation Points (n={acc['n_total']})", show=False)
+for _, vr in val_df.iterrows():
+    pred = str(vr["Predicted_Class"])
+    obs = str(vr["Obs_Clean"])
+    agreed = pred == obs
+    pt_color = "#16a34a" if agreed else "#ea580c"
+    status = "Match" if agreed else "Mismatch"
+    sid = html.escape(str(vr["Sample_ID"]))
+    note_txt = html.escape(str(vr.get("Notes", "")))
+    note_line = f"<div style='margin-top:4px;font-size:11px;color:#455a64;'><b>Note:</b> {note_txt}</div>" if note_txt else ""
+    v_popup = f"""
+    <div style="font-family: 'Segoe UI', Arial, sans-serif; width: 225px; line-height: 1.4;">
+      <div style="font-weight:700; color:#1b4332; font-size:13px;">{sid} &bull; <span style="color:{pt_color};">{status}</span></div>
+      <table style="width:100%; font-size:11.5px; margin-top:4px; border-collapse:collapse;">
+        <tr><td style="color:#607d8b;">Map (Predicted)</td><td style="text-align:right; font-weight:600;">{html.escape(pred)}</td></tr>
+        <tr><td style="color:#607d8b;">Google Earth (Obs.)</td><td style="text-align:right; font-weight:600;">{html.escape(obs)}</td></tr>
+        <tr><td style="color:#607d8b;">NDVI 2015 &rarr; 2026</td><td style="text-align:right;">{float(vr['ndvi_2015']):.3f} &rarr; {float(vr['ndvi_2026']):.3f}</td></tr>
+        <tr><td style="color:#607d8b;">dNDVI</td><td style="text-align:right; font-weight:600;">{float(vr['dndvi']):+.3f}</td></tr>
+        <tr><td style="color:#607d8b;">Dist. to SGR</td><td style="text-align:right;">{float(vr['dist_to_sgr_m']):.1f} m</td></tr>
+      </table>
+      {note_line}
+    </div>
+    """
+    folium.CircleMarker(
+        location=[float(vr["lat"]), float(vr["lon"])],
+        radius=5.5,
+        color="#ffffff",
+        weight=1.1,
+        fill=True,
+        fill_color=pt_color,
+        fill_opacity=0.92,
+        tooltip=f"{sid}: {pred} vs {obs} ({status})",
+        popup=folium.Popup(v_popup, max_width=250),
+    ).add_to(fg_validation)
+fg_validation.add_to(m)
+
+# Landmark markers
 feature_groups = {
     cat: folium.FeatureGroup(name=cat, show=True).add_to(m) for cat in CATEGORY_STYLES
 }
-
 marker_js_refs = {}
 for _, row in landmarks_df.iterrows():
     style = CATEGORY_STYLES[row["category"]]
@@ -239,22 +525,28 @@ MiniMap(toggle_display=True, position="bottomright").add_to(m)
 LocateControl(position="topleft", auto_start=False).add_to(m)
 folium.LayerControl(collapsed=True, position="topright").add_to(m)
 
-# 8. Inject Dashboard Header, GIS Statistics Panel, Legend & Collapsible Sidebar
+# 9. Build dynamic sidebar HTML fragments
 map_var_name = m.get_name()
 landmarks_json = json.dumps(landmarks_data)
 category_hex_json = json.dumps({k: v["hex"] for k, v in CATEGORY_STYLES.items()})
 category_icon_json = json.dumps({k: v["icon"] for k, v in CATEGORY_STYLES.items()})
+
 layer_refs = {
     "boundary": fg_blocks.get_name(),
     "trails": fg_trails.get_name(),
     "water": fg_water.get_name(),
     "sgr": fg_sgr.get_name(),
     "roads": fg_roads.get_name(),
-    **{cat: fg.get_name() for cat, fg in feature_groups.items()}
+    "canopy_loss": fg_loss.get_name(),
+    "priority_sites": fg_priority.get_name(),
+    "sgr_bands": fg_bands.get_name(),
+    "apparent_gain": fg_gain.get_name(),
+    "validation_pts": fg_validation.get_name(),
+    **{cat: fg.get_name() for cat, fg in feature_groups.items()},
 }
-layer_map_js = "{\n" + ",\n".join(f'    {json.dumps(k)}: {v}' for k, v in layer_refs.items()) + "\n  }"
-
-marker_map_js = "{\n" + ",\n".join(f'    {json.dumps(name)}: {var_name}' for name, var_name in marker_js_refs.items()) + "\n  }"
+layer_map_js = "{\n" + ",\n".join(f"    {json.dumps(k)}: {v}" for k, v in layer_refs.items()) + "\n  }"
+marker_map_js = "{\n" + ",\n".join(f"    {json.dumps(name)}: {var}" for name, var in marker_js_refs.items()) + "\n  }"
+site_map_js = "{\n" + ",\n".join(f"    {json.dumps(rk)}: {var}" for rk, var in site_js_refs.items()) + "\n  }"
 
 point_legend_html = "\n".join(
     f"""
@@ -266,6 +558,30 @@ point_legend_html = "\n".join(
       <span>{cat}</span>
     </label>"""
     for cat, s in CATEGORY_STYLES.items()
+)
+
+band_bars_html = "\n".join(
+    f"""
+    <div class="band-row">
+      <span class="band-label">{html.escape(str(r['Distance_Band']))}</span>
+      <div class="band-track">
+        <div class="band-fill" style="width: {min(100.0, 100.0 * float(r['Loss_pct_2015']) / max_band_pct):.1f}%; background: {BAND_STYLES.get(str(r['Distance_Band']), {}).get('fill', '#64748b')};"></div>
+      </div>
+      <span class="band-val">{float(r['Loss_pct_2015']):.1f}%</span>
+    </div>"""
+    for _, r in bands_df.iterrows()
+)
+
+top_sites_html = "\n".join(
+    f"""
+    <button class="site-btn" onclick="flyToSite({int(r['rank'])}, {float(r['lat'])}, {float(r['lon'])}, 16)">
+      <span class="site-rank" style="background: {TIER_STYLES.get(str(r['tier']), TIER_STYLES['Low'])['fill']};">#{int(r['rank'])}</span>
+      <span class="site-meta">
+        <strong>{float(r['area_ha']):.2f} ha &bull; {html.escape(str(r['tier']))}</strong>
+        <span class="landmark-cat">Score {float(r['priority_score']):.3f} &bull; {html.escape(str(r['zone']))}</span>
+      </span>
+    </button>"""
+    for _, r in priority_gdf.head(10).iterrows()
 )
 
 dashboard_head = """
@@ -290,11 +606,7 @@ dashboard_head = """
     z-index: 2000;
     box-shadow: 0 2px 10px rgba(0,0,0,0.22);
   }
-  .header-left {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-  }
+  .header-left { display: flex; align-items: center; gap: 12px; }
   .sidebar-toggle-btn {
     background: rgba(255,255,255,0.16);
     border: 1px solid rgba(255,255,255,0.3);
@@ -338,25 +650,72 @@ dashboard_head = """
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 8px;
-    margin-bottom: 14px;
+    margin-bottom: 10px;
   }
   .stat-card {
     background: #f1f8e9;
     border: 1px solid #dcedc8;
     border-radius: 8px;
-    padding: 9px 10px;
+    padding: 8px 10px;
   }
-  .stat-card.wide {
-    grid-column: span 2;
+  .stat-card.alert {
+    background: #fef2f2;
+    border-color: #fecaca;
+  }
+  .stat-card.alert .stat-value { color: #991b1b; }
+  .stat-card.accent {
+    background: #fffbeb;
+    border-color: #fde68a;
+  }
+  .stat-card.accent .stat-value { color: #92400e; }
+  .stat-card.info {
+    background: #eff6ff;
+    border-color: #bfdbfe;
+  }
+  .stat-card.info .stat-value { color: #1e40af; }
+  .stat-value { font-size: 16px; font-weight: 700; color: #1b4332; }
+  .stat-label { font-size: 10.5px; color: #4e634f; font-weight: 600; }
+  .stat-sub { font-size: 9.8px; color: #607d63; margin-top: 1px; }
+  .band-chart {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 7px;
+    padding: 8px 9px;
+    margin-bottom: 8px;
+  }
+  .band-chart-title {
+    font-size: 10.5px;
+    font-weight: 700;
+    color: #334155;
+    margin-bottom: 5px;
+  }
+  .band-row {
     display: flex;
-    justify-content: space-between;
     align-items: center;
-    background: #e8f5e9;
-    border-color: #c8e6c9;
+    gap: 6px;
+    margin-bottom: 4px;
+    font-size: 10.5px;
   }
-  .stat-value { font-size: 16.5px; font-weight: 700; color: #1b4332; }
-  .stat-label { font-size: 11px; color: #4e634f; font-weight: 500; }
-  .stat-sub { font-size: 10px; color: #607d63; margin-top: 1px; }
+  .band-row:last-child { margin-bottom: 0; }
+  .band-label { width: 52px; color: #475569; flex-shrink: 0; }
+  .band-track {
+    flex: 1;
+    height: 8px;
+    background: #e2e8f0;
+    border-radius: 4px;
+    overflow: hidden;
+  }
+  .band-fill { height: 100%; border-radius: 4px; }
+  .band-val { width: 34px; text-align: right; font-weight: 700; color: #1e293b; flex-shrink: 0; }
+  .caveat-note {
+    font-size: 10.5px;
+    color: #475569;
+    background: #fffbeb;
+    border-left: 3px solid #d97706;
+    padding: 6px 8px;
+    border-radius: 3px;
+    line-height: 1.4;
+  }
   .sidebar-section { margin-bottom: 16px; }
   .sidebar-section h3 {
     margin: 0 0 8px 0;
@@ -381,21 +740,13 @@ dashboard_head = """
     display: flex;
     align-items: center;
     gap: 9px;
-    font-size: 12.5px;
+    font-size: 12.2px;
     color: #263238;
-    margin-bottom: 6px;
+    margin-bottom: 5px;
   }
-  .legend-poly {
-    width: 22px;
-    height: 12px;
-    border-radius: 2px;
-    flex-shrink: 0;
-  }
-  .legend-line {
-    width: 22px;
-    height: 0;
-    flex-shrink: 0;
-  }
+  .legend-poly { width: 22px; height: 12px; border-radius: 2px; flex-shrink: 0; }
+  .legend-line { width: 22px; height: 0; flex-shrink: 0; }
+  .legend-dot { width: 11px; height: 11px; border-radius: 50%; flex-shrink: 0; border: 1px solid #fff; box-shadow: 0 0 0 1px #94a3b8; }
   .legend-icon-badge {
     width: 20px;
     height: 20px;
@@ -407,6 +758,21 @@ dashboard_head = """
     font-size: 10px;
     flex-shrink: 0;
   }
+  .tier-key {
+    display: flex;
+    gap: 8px;
+    margin: -2px 0 6px 26px;
+    font-size: 10.5px;
+    color: #475569;
+  }
+  .tier-swatch {
+    display: inline-block;
+    width: 9px;
+    height: 9px;
+    border-radius: 2px;
+    margin-right: 3px;
+    vertical-align: middle;
+  }
   .search-input {
     width: 100%;
     box-sizing: border-box;
@@ -416,7 +782,12 @@ dashboard_head = """
     font-size: 12.5px;
     margin-bottom: 8px;
   }
-  .landmark-btn {
+  .sites-scroll {
+    max-height: 220px;
+    overflow-y: auto;
+    padding-right: 2px;
+  }
+  .site-btn, .landmark-btn {
     width: 100%;
     display: flex;
     align-items: center;
@@ -428,17 +799,30 @@ dashboard_head = """
     padding: 6px 8px;
     margin-bottom: 5px;
     cursor: pointer;
-    font-size: 12.5px;
+    font-size: 12px;
     color: #263238;
     transition: background 0.15s;
   }
-  .landmark-btn:hover { background: #e8f5e9; border-color: #a5d6a7; }
-  .landmark-cat { display: block; font-size: 10.5px; color: #607d8b; }
+  .site-btn:hover, .landmark-btn:hover { background: #e8f5e9; border-color: #a5d6a7; }
+  .site-rank {
+    min-width: 26px;
+    height: 22px;
+    border-radius: 5px;
+    color: #ffffff;
+    font-size: 10.5px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .site-meta { display: block; line-height: 1.25; }
+  .landmark-cat { display: block; font-size: 10.2px; color: #607d8b; }
   .info-note {
     background: #f8f9fa;
     border-left: 3px solid #2d6a4f;
     padding: 8px 10px;
-    font-size: 12px;
+    font-size: 11.8px;
     color: #37474f;
     line-height: 1.45;
   }
@@ -462,15 +846,9 @@ dashboard_head = """
       padding: 8px 12px 10px 12px;
       gap: 8px;
     }
-    .header-left {
-      width: 100%;
-    }
-    .header-title h1 {
-      font-size: 15.5px;
-    }
-    .header-title p {
-      display: none;
-    }
+    .header-left { width: 100%; }
+    .header-title h1 { font-size: 15.5px; }
+    .header-title p { display: none; }
     .header-actions {
       display: flex;
       width: 100%;
@@ -480,23 +858,11 @@ dashboard_head = """
       gap: 6px;
       padding-bottom: 2px;
     }
-    .header-actions::-webkit-scrollbar {
-      display: none;
-    }
-    .nav-pill {
-      flex-shrink: 0;
-      font-size: 11.5px;
-      padding: 5px 10px;
-    }
-    .dashboard-sidebar {
-      top: 94px;
-      width: 275px;
-    }
+    .header-actions::-webkit-scrollbar { display: none; }
+    .nav-pill { flex-shrink: 0; font-size: 11.5px; padding: 5px 10px; }
+    .dashboard-sidebar { top: 94px; width: 275px; }
     .leaflet-control-minimap { display: none !important; }
-    .folium-map {
-      top: 94px !important;
-      left: 0 !important;
-    }
+    .folium-map { top: 94px !important; left: 0 !important; }
   }
 </style>
 """
@@ -507,7 +873,7 @@ dashboard_body = f"""
     <button class="sidebar-toggle-btn" id="toggleSidebarBtn" title="Toggle Sidebar">&#9776; Menu</button>
     <div class="header-title">
       <h1>Oloolua Forest Interactive GIS Map</h1>
-      <p>Gazetted Boundary &bull; Visitor Trails &bull; Conservation Zones</p>
+      <p>Gazetted Boundary &bull; SGR Impact (2015&ndash;2026) &bull; Restoration Priorities</p>
     </div>
   </div>
   <div class="header-actions">
@@ -531,7 +897,7 @@ dashboard_body = f"""
       <div class="stat-card">
         <div class="stat-value">{total_trail_km} km</div>
         <div class="stat-label">Total Trail Length</div>
-        <div class="stat-sub">{num_trail_segments} mapped segments</div>
+        <div class="stat-sub">{num_trail_segments} segments (paths/tracks/uncl.)</div>
       </div>
       <div class="stat-card">
         <div class="stat-value">{num_gates}</div>
@@ -554,7 +920,74 @@ dashboard_body = f"""
   </div>
 
   <div class="sidebar-section">
+    <h3>SGR Impact &amp; Validation (2015&ndash;2026)</h3>
+    <div class="stats-grid">
+      <div class="stat-card alert">
+        <div class="stat-value">{loss_ha} ha</div>
+        <div class="stat-label">Canopy Loss ({loss_pct}%)</div>
+        <div class="stat-sub">dNDVI &le; -0.10 (30 m)</div>
+      </div>
+      <div class="stat-card alert">
+        <div class="stat-value">{sgr_ratio:.1f}x</div>
+        <div class="stat-label">0&ndash;50m vs &gt;500m</div>
+        <div class="stat-sub">{near_share_pct}% of loss in 0&ndash;50m</div>
+      </div>
+      <div class="stat-card accent">
+        <div class="stat-value">{n_sites} sites</div>
+        <div class="stat-label">Priority ({sites_total_ha} ha)</div>
+        <div class="stat-sub">{n_high} High &bull; {n_med} Med &bull; {n_low} Low</div>
+      </div>
+      <div class="stat-card info">
+        <div class="stat-value">{acc['weighted_oa']}%</div>
+        <div class="stat-label">Weighted Accuracy</div>
+        <div class="stat-sub">&plusmn;{acc['ci95']}% CI (n={acc['n_total']})</div>
+      </div>
+    </div>
+
+    <div class="band-chart">
+      <div class="band-chart-title">Forest Loss (%) by Distance from SGR</div>
+      {band_bars_html}
+    </div>
+
+    <div class="caveat-note">
+      Blind check (n={acc['n_total']}): Loss User&rsquo;s acc. <strong>{acc['loss_user']}%</strong>. Apparent NDVI gain ({gain_ha} ha) had only <strong>{acc['gain_user']}%</strong> User&rsquo;s acc. and is unchecked by default.
+    </div>
+  </div>
+
+  <div class="sidebar-section">
     <h3>Map Legend</h3>
+
+    <div class="legend-group-label">SGR Impact &amp; Restoration</div>
+    <label class="legend-item legend-toggle">
+      <input type="checkbox" checked data-layer="canopy_loss">
+      <span class="legend-poly" style="background: rgba(220,38,38,0.45); border: 1.5px solid #991b1b;"></span>
+      <span>Canopy Loss 2015&ndash;2026 ({loss_ha} ha)</span>
+    </label>
+    <label class="legend-item legend-toggle">
+      <input type="checkbox" checked data-layer="priority_sites">
+      <span class="legend-poly" style="background: rgba(245,158,11,0.65); border: 1.5px solid #78350f;"></span>
+      <span>Restoration Priority Sites ({n_sites})</span>
+    </label>
+    <div class="tier-key">
+      <span><span class="tier-swatch" style="background:#b91c1c;"></span>High</span>
+      <span><span class="tier-swatch" style="background:#f59e0b;"></span>Med</span>
+      <span><span class="tier-swatch" style="background:#facc15;"></span>Low</span>
+    </div>
+    <label class="legend-item legend-toggle">
+      <input type="checkbox" data-layer="sgr_bands">
+      <span class="legend-poly" style="background: rgba(234,88,12,0.34); border: 1.5px solid #9a3412;"></span>
+      <span>SGR Distance Bands</span>
+    </label>
+    <label class="legend-item legend-toggle">
+      <input type="checkbox" data-layer="apparent_gain">
+      <span class="legend-poly" style="background: rgba(34,197,94,0.42); border: 1.5px solid #15803d;"></span>
+      <span>Apparent Gain (unconfirmed)</span>
+    </label>
+    <label class="legend-item legend-toggle">
+      <input type="checkbox" data-layer="validation_pts">
+      <span class="legend-dot" style="background: #16a34a;"></span>
+      <span>Validation Points (n={acc['n_total']})</span>
+    </label>
 
     <div class="legend-group-label">Boundaries &amp; Linear Features</div>
     <label class="legend-item legend-toggle">
@@ -588,6 +1021,13 @@ dashboard_body = f"""
   </div>
 
   <div class="sidebar-section">
+    <h3>Top 10 Restoration Sites</h3>
+    <div class="sites-scroll">
+      {top_sites_html}
+    </div>
+  </div>
+
+  <div class="sidebar-section">
     <h3>Jump to Landmark</h3>
     <input type="text" id="landmarkSearch" class="search-input" placeholder="Search gates, trails, sites...">
     <div id="landmarkList"></div>
@@ -596,17 +1036,10 @@ dashboard_body = f"""
   <div class="sidebar-section">
     <h3>About This Map</h3>
     <div class="info-note">
-      Built with GeoPandas and Folium using the official Kenya gazetted forest boundary (<code>OLOLUA</code>), local GeoPackage vector layers, and Esri basemaps. Metric area and trail length are computed in <code>EPSG:32737</code> (UTM Zone 37S).
+      Built with GeoPandas, Rasterio, and Folium using the gazetted <code>OLOLUA</code> boundary, OpenStreetMap layers, dry-matched Landsat 8/9 Level 2 NDVI (2015 vs 2026), and Esri basemaps. Metric calculations use <code>EPSG:32737</code>.
     </div>
   </div>
 </aside>
-
-"""
-
-dashboard_script = f"""
-"""
-
-dashboard_script = f"""
 """
 
 dashboard_script = f"""
@@ -617,7 +1050,21 @@ dashboard_script = f"""
   const DEFAULT_CENTER = [{CENTER[0]}, {CENTER[1]}];
   const DEFAULT_ZOOM = 14;
   const LANDMARK_MARKERS = {marker_map_js};
+  const SITE_LAYERS = {site_map_js};
   const LAYER_GROUPS = {layer_map_js};
+
+  function getLeafletMap() {{
+    return window.{map_var_name};
+  }}
+
+  function escapeHtml(text) {{
+    return String(text ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }}
 
   function bindLegendToggles() {{
     const map = getLeafletMap();
@@ -628,7 +1075,6 @@ dashboard_script = f"""
       const layer = LAYER_GROUPS[key];
       if (!layer) return;
 
-      // Toggle layer when sidebar checkbox changes
       cb.addEventListener('change', () => {{
         if (cb.checked) {{
           if (!map.hasLayer(layer)) map.addLayer(layer);
@@ -637,7 +1083,6 @@ dashboard_script = f"""
         }}
       }});
 
-      // Keep sidebar checkbox in sync if toggled from Leaflet's top-right control
       map.on('overlayadd', e => {{
         if (e.layer === layer) cb.checked = true;
       }});
@@ -652,7 +1097,6 @@ dashboard_script = f"""
     const marker = LANDMARK_MARKERS[name];
     if (!map) return;
 
-    // If this landmark belongs to a hidden layer, switch it on first
     const item = LANDMARKS.find(l => l.name === name);
     if (item && LAYER_GROUPS[item.category]) {{
       const layer = LAYER_GROUPS[item.category];
@@ -669,27 +1113,36 @@ dashboard_script = f"""
     map.flyTo([lat, lon], zoom, {{ duration: 0.8 }});
   }}
 
-  function escapeHtml(text) {{
-    return String(text ?? "")
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;")
-      .replace(/'/g, "&#39;");
-  }}
+  function flyToSite(rank, lat, lon, zoom = 16) {{
+    const map = getLeafletMap();
+    if (!map) return;
 
-  function getLeafletMap() {{
-    return window.{map_var_name};
+    const priorityGroup = LAYER_GROUPS["priority_sites"];
+    if (priorityGroup && !map.hasLayer(priorityGroup)) {{
+      map.addLayer(priorityGroup);
+      const cb = document.querySelector('.legend-toggle input[data-layer="priority_sites"]');
+      if (cb) cb.checked = true;
+    }}
+
+    const layer = SITE_LAYERS[String(rank)];
+    map.once("moveend", () => {{
+      if (layer && typeof layer.eachLayer === "function") {{
+        let opened = false;
+        layer.eachLayer(sub => {{
+          if (!opened && sub.openPopup) {{
+            sub.openPopup([lat, lon]);
+            opened = true;
+          }}
+        }});
+      }}
+    }});
+    map.flyTo([lat, lon], zoom, {{ duration: 0.8 }});
+    if (window.innerWidth <= 768) toggleSidebar(true);
   }}
 
   function resetMapView() {{
     const map = getLeafletMap();
     if (map) map.flyTo(DEFAULT_CENTER, DEFAULT_ZOOM, {{ duration: 0.8 }});
-  }}
-
-  function flyToPoint(lat, lon, zoom = 16) {{
-    const map = getLeafletMap();
-    if (map) map.flyTo([lat, lon], zoom, {{ duration: 0.8 }});
   }}
 
   function renderLandmarkList(filterText = "") {{
@@ -752,7 +1205,7 @@ dashboard_script = f"""
 m.get_root().header.add_child(folium.Element(dashboard_head))
 m.get_root().html.add_child(folium.Element(dashboard_body))
 
-# 9. Save both HTML outputs
+
 def save_with_script_at_bottom(folium_map, output_path, script_html):
     folium_map.save(str(output_path))
     page = output_path.read_text(encoding="utf-8")
@@ -762,19 +1215,7 @@ def save_with_script_at_bottom(folium_map, output_path, script_html):
         page += f"\n{script_html}\n"
     output_path.write_text(page, encoding="utf-8")
 
+
 save_with_script_at_bottom(m, OUT_HTML, dashboard_script)
 save_with_script_at_bottom(m, OUT_INDEX, dashboard_script)
 print(f"\nDashboard saved to:\n  - {OUT_HTML}\n  - {OUT_INDEX}")
-
-
-
-
-
-
-
-
-
-
-
-
-
