@@ -89,6 +89,8 @@ TIER_STYLES = {
 }
 
 BAND_STYLES = {
+    "0-20m (SGR reserve)": {"fill": "#7f1d1d", "stroke": "#450a0a", "opacity": 0.48},
+    "20-50m (outside)": {"fill": "#dc2626", "stroke": "#991b1b", "opacity": 0.38},
     "0-50m": {"fill": "#b91c1c", "stroke": "#7f1d1d", "opacity": 0.42},
     "50-100m": {"fill": "#ea580c", "stroke": "#9a3412", "opacity": 0.34},
     "100-250m": {"fill": "#f59e0b", "stroke": "#92400e", "opacity": 0.25},
@@ -219,14 +221,29 @@ gain_gdf = vectorize_change_class(change_tif, 1, blocks_utm)
 
 bands_df = pd.read_csv(ANALYSIS_DIR / "step4_sgr_distance_bands.csv")
 bands_gdf = gpd.read_file(ANALYSIS_DIR / "step4_distance_bands.gpkg", layer="sgr_distance_bands").to_crs(WGS_CRS)
-bands_gdf = bands_gdf.merge(bands_df, left_on="band", right_on="Distance_Band", how="left")
+split_df = pd.read_csv(ANALYSIS_DIR / "step4_sgr_reserve_split.csv")
+sgr_b20 = union_all(sgr.to_crs(METRIC_CRS).geometry).buffer(20)
+sr = []
+for _, br in bands_gdf.to_crs(METRIC_CRS).iterrows():
+    bn, bg = str(br["band"]), br.geometry
+    if bn == "0-50m":
+        g1, g2 = bg.intersection(sgr_b20), bg.difference(sgr_b20)
+        if not g1.is_empty: sr.append({"band": "0-20m (SGR reserve)", "geometry": g1})
+        if not g2.is_empty: sr.append({"band": "20-50m (outside)", "geometry": g2})
+    else:
+        sr.append({"band": bn, "geometry": bg})
+bands_gdf = gpd.GeoDataFrame(sr, crs=METRIC_CRS).to_crs(WGS_CRS).merge(split_df, left_on="band", right_on="Band", how="left")
 
-near_pct = float(bands_df.loc[bands_df["Distance_Band"] == "0-50m", "Loss_pct_2015"].iloc[0])
-far_pct = float(bands_df.loc[bands_df["Distance_Band"] == ">500m", "Loss_pct_2015"].iloc[0])
+res_r = split_df.loc[split_df["Band"] == "0-20m (SGR reserve)"].iloc[0]
+out_r = split_df.loc[split_df["Band"] == "20-50m (outside)"].iloc[0]
+far_pct = float(split_df.loc[split_df["Band"] == ">500m", "Loss_pct"].iloc[0])
+res_pct, res_ha = float(res_r["Loss_pct"]), float(res_r["Loss_ha"])
+res_share = round(100.0 * res_ha / loss_ha, 1) if loss_ha > 0 else 0.0
+res_ratio = round(res_pct / far_pct, 1) if far_pct > 0 else 0.0
+near_pct, near_loss_ha = float(out_r["Loss_pct"]), float(out_r["Loss_ha"])
 sgr_ratio = round(near_pct / far_pct, 1) if far_pct > 0 else 0.0
-near_loss_ha = float(bands_df.loc[bands_df["Distance_Band"] == "0-50m", "Loss_ha_2015"].iloc[0])
 near_share_pct = round(100.0 * near_loss_ha / loss_ha, 1) if loss_ha > 0 else 0.0
-max_band_pct = max(float(bands_df["Loss_pct_2015"].max()), 1.0)
+max_band_pct = max(float(split_df["Loss_pct"].max()), 1.0)
 
 priority_gdf = gpd.read_file(ANALYSIS_DIR / "step5_restoration_priority_sites.gpkg", layer="priority_sites").to_crs(WGS_CRS)
 priority_gdf = priority_gdf.sort_values(["rank"]).reset_index(drop=True)
@@ -274,7 +291,7 @@ print(f"Total Trail Length       : {total_trail_km} km ({num_trail_segments} seg
 print(f"Total Mapped Landmarks   : {total_landmarks} ({num_gates} gates, {num_facilities} facilities, {num_conservation} conservation)")
 print(f"2015-2026 Vegetation Loss    : {loss_ha} ha ({loss_pct}% | vectorized {float(loss_gdf['area_ha'].sum()):.2f} ha)")
 print(f"2015-2026 Apparent Gain  : {gain_ha} ha (vectorized {float(gain_gdf['area_ha'].sum()):.2f} ha)")
-print(f"0-50m SGR Loss Rate      : {near_pct}% ({sgr_ratio}x vs >500m | {near_share_pct}% of all loss)")
+print(f"SGR Loss (in / out 20m)  : {res_pct}% in 0-20m ({res_ratio}x) | {near_pct}% in 20-50m ({sgr_ratio}x vs >500m)")
 print(f"Restoration Priority     : {n_sites} sites ({sites_total_ha} ha | {n_high} High, {n_med} Med, {n_low} Low)")
 print(f"Validation Accuracy      : {acc['weighted_oa']}% +/- {acc['ci95']}% (n={acc['n_total']}, Loss UA {acc['loss_user']}%)")
 
@@ -321,8 +338,8 @@ folium.GeoJson(
         "fillOpacity": BAND_STYLES.get(f["properties"].get("band"), {}).get("opacity", 0.2),
     },
     tooltip=folium.GeoJsonTooltip(
-        fields=["band", "Forest_ha", "Loss_ha_2015", "Loss_pct_2015", "Severe_pct_2015", "Median_dNDVI_2015"],
-        aliases=["SGR band:", "Forest (ha):", "Loss (ha):", "Loss (%):", "Severe <= -0.15 (%):", "Median dNDVI:"],
+        fields=["band", "Forest_ha", "Loss_ha", "Loss_pct", "Median_dNDVI"],
+        aliases=["SGR band:", "Forest (ha):", "Loss (ha):", "Loss (%):", "Median dNDVI:"],
     ),
 ).add_to(fg_bands)
 fg_bands.add_to(m)
@@ -560,16 +577,17 @@ point_legend_html = "\n".join(
     for cat, s in CATEGORY_STYLES.items()
 )
 
+short_b = {"0-20m (SGR reserve)": "0-20m*", "20-50m (outside)": "20-50m"}
 band_bars_html = "\n".join(
     f"""
     <div class="band-row">
-      <span class="band-label">{html.escape(str(r['Distance_Band']))}</span>
+      <span class="band-label">{html.escape(short_b.get(str(r['Band']), str(r['Band'])))}</span>
       <div class="band-track">
-        <div class="band-fill" style="width: {min(100.0, 100.0 * float(r['Loss_pct_2015']) / max_band_pct):.1f}%; background: {BAND_STYLES.get(str(r['Distance_Band']), {}).get('fill', '#64748b')};"></div>
+        <div class="band-fill" style="width: {min(100.0, 100.0 * float(r['Loss_pct']) / max_band_pct):.1f}%; background: {BAND_STYLES.get(str(r['Band']), {}).get('fill', '#64748b')};"></div>
       </div>
-      <span class="band-val">{float(r['Loss_pct_2015']):.1f}%</span>
+      <span class="band-val">{float(r['Loss_pct']):.1f}%</span>
     </div>"""
-    for _, r in bands_df.iterrows()
+    for _, r in split_df.iterrows()
 )
 
 top_sites_html = "\n".join(
@@ -929,8 +947,8 @@ dashboard_body = f"""
       </div>
       <div class="stat-card alert">
         <div class="stat-value">{sgr_ratio:.1f}x</div>
-        <div class="stat-label">0&ndash;50m vs &gt;500m</div>
-        <div class="stat-sub">{near_share_pct}% of loss in 0&ndash;50m</div>
+        <div class="stat-label">20&ndash;50m vs &gt;500m</div>
+        <div class="stat-sub">Outside strip ({res_pct:.1f}% inside 20m)</div>
       </div>
       <div class="stat-card accent">
         <div class="stat-value">{n_sites} sites</div>
@@ -947,6 +965,7 @@ dashboard_body = f"""
     <div class="band-chart">
       <div class="band-chart-title">Vegetation Loss (%) by Distance from SGR</div>
       {band_bars_html}
+      <div style="font-size:9.6px;color:#64748b;margin-top:5px;line-height:1.3;">*0&ndash;20m cleared SGR strip: {res_ha:.2f} ha ({res_share}% of loss). 20&ndash;50m can still catch 30 m edge-pixel bleed.</div>
     </div>
 
     <div class="caveat-note">

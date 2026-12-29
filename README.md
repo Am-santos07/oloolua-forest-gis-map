@@ -22,7 +22,8 @@ Combines visitor navigation (boundary, trails, gates, waterways, and landmarks) 
 | Internal trails on dashboard (`path`, `track`, `unclassified`) | 21.36 km (33 clipped segments) |
 | Trails used for Step 5 accessibility (`path`, `track` only) | 17.18 km (18 `path`, 3 `track` clipped) |
 | Vegetation loss, 2015 vs 2026 (`dNDVI <= -0.10`) | 37.07 ha (5.8%) |
-| Loss within 0-50 m of SGR vs >500 m | 64.3% vs 2.9% (22.17x higher; 47.5% of total loss) |
+| Loss inside 20 m SGR reserve (0-20 m, cleared strip) | 9.04 ha / 82.1% (24.4% of loss; 28.3x vs >500 m) |
+| Loss outside 20 m reserve (20-50 m band) | 8.55 ha / 52.4% (23.1% of loss; 18.1x vs >500 m) |
 | Ranked restoration patches (`>= 0.25 ha`, excl. 20 m rail reserve) | 30 patches (23.19 ha: 3 High, 15 Medium, 12 Low) |
 | Area-weighted map accuracy (`n = 90`, Olofsson et al. 2014) | 80.4% (±12.4%, 95% CI) |
 
@@ -45,11 +46,14 @@ Evaluating 7,482 valid 30 m pixels confirms that vegetation loss is sharply conc
 
 | Distance from SGR | Forest (ha) | Loss (ha) | Loss (%) | Severe `<= -0.15` (%) | Gain (%) | Median dNDVI | 2014-15 Loss (%) |
 |---|---|---|---|---|---|---|---|
-| 0-50 m | 27.34 | 17.59 | 64.3% | 47.4% | 0.4% | -0.144 | 76.5% |
+| 0-20 m (SGR reserve) | 11.00 | 9.04 | 82.1% | n/a | 0.6% | -0.218 | n/a |
+| 20-50 m (outside) | 16.33 | 8.55 | 52.4% | n/a | 0.3% | -0.106 | n/a |
 | 50-100 m | 27.17 | 2.65 | 9.8% | 5.7% | 0.6% | -0.021 | 19.7% |
 | 100-250 m | 87.17 | 3.89 | 4.5% | 2.7% | 1.9% | -0.012 | 9.3% |
 | 250-500 m | 165.79 | 3.48 | 2.1% | 0.7% | 4.4% | -0.011 | 6.1% |
 | >500 m | 329.56 | 9.46 | 2.9% | 0.8% | 2.8% | -0.006 | 5.3% |
+
+*Note:* Splitting the combined `0-50 m` band (`27.34 ha`, `17.59 ha` / `64.3%` loss, `47.4%` severe, `76.5%` in 2014-15, `22.2x` vs `>500 m`) separates the cleared railway strip from neighboring forest. `Severe` and `2014-15` shares were not re-split at 20 m.
 
 **Outer-edge control (2015 vs 2026):**
 
@@ -62,7 +66,7 @@ Evaluating 7,482 valid 30 m pixels confirms that vegetation loss is sharply conc
 | Core interior (>100 m edge, >250 m SGR) | 336.76 | 3.29 | 1.0% | 0.4% | -0.009 |
 
 - Pixel-level Spearman correlation: Distance to SGR vs dNDVI **`rho = +0.199`** (less loss farther from tracks); Distance to outer edge vs dNDVI **`rho = -0.061`** (affected by the SGR bisecting the forest interior).
-- Within **100 m** of the SGR (8.6% of forest area), **20.24 ha** was lost (**54.6%** of all mapped vegetation loss).
+- Within **100 m** of the SGR (8.6% of forest area), **20.24 ha** was lost (**54.6%** of all mapped vegetation loss): **9.04 ha** inside the 20 m railway reserve and **11.20 ha** outside it (**40.0%** of the `28.03 ha` loss outside the reserve).
 
 ### 3. Restoration Priority Ranking (Step 5)
 Excluding the non-plantable **20 m SGR railway reserve** (`9.04 ha` of loss, 24.4%) leaves **`28.03 ha`** of plantable loss outside the reserve: **30 contiguous patches `>= 0.25 ha`** (`23.19 ha`, 82.7% of plantable loss) were ranked, while 60 smaller speckles (`< 0.25 ha`, `4.84 ha`) were excluded from formal ranking.
@@ -129,6 +133,7 @@ Ninety pixel centers strictly inside the boundary (7,073 eligible interior pixel
 - **Vegetation loss is conservative (`37.07 ha`):** 30 m Landsat detects sharp vegetation greenness loss well (73.3% User's accuracy), but 5 of 30 `No Change` validation points showed subtle loss in high-res imagery (21.6% weighted Producer's accuracy), so light thinning and narrow trails are undercounted. Because NDVI tracks greenness rather than tree structure, the Google Earth check is needed to distinguish clearing from dry-season stress.
 - **Do not treat apparent gain (`18.48 ha`) as confirmed regrowth:** 26 of 30 `Gain` points looked unchanged and 3 looked like loss (`3.3%` User's accuracy), indicating `+0.10` NDVI increases between dry seasons mostly reflect phenology, rainfall timing, or shadow noise.
 - **Reference date & field limits:** Google Earth historical dates do not always match Jan-Feb 2015 and 2026 exactly; the 16 landmarks have not been GPS-verified in the field.
+- **Mixed pixels at the reserve edge:** A 30 m Landsat pixel spans the 20 m SGR boundary, so part of the apparent loss in `20-50 m` reflects darkened pixels straddling the cleared strip.
 - **Scope:** OpenStreetMap features may be incomplete, and this map is not for navigation or legal boundary demarcation.
 
 ## Next Steps
