@@ -1,4 +1,4 @@
-﻿"""Oloolua Forest Step 4: SGR distance bands, edge control, and correlation."""
+﻿"""Oloolua Forest Step 5: Rank plantable restoration priority sites."""
 
 from pathlib import Path
 import numpy as np
@@ -6,7 +6,7 @@ import pandas as pd
 import geopandas as gpd
 from shapely.geometry import shape
 import rasterio
-from rasterio.features import shapes, geometry_mask
+from rasterio.features import shapes
 import matplotlib.pyplot as plt
 from matplotlib.patches import Patch
 from matplotlib.lines import Line2D
@@ -14,187 +14,264 @@ from matplotlib.lines import Line2D
 BASE_DIR = Path(__file__).resolve().parent
 GPKG_PATH = BASE_DIR / "oloolua_forest.gpkg"
 OUT_DIR = BASE_DIR / "analysis_outputs"
+
 UTM_CRS = "EPSG:32737"
-PRIMARY_T, SEVERE_T = 0.10, 0.15
+WGS_CRS = "EPSG:4326"
 
-SGR_BANDS = [
-    (0, 50, "0-50m"),
-    (50, 100, "50-100m"),
-    (100, 250, "100-250m"),
-    (250, 500, "250-500m"),
-    (500, None, ">500m"),
-]
-BAND_COLORS = ["#f1f5f9", "#e2e8f0", "#cbd5e1", "#94a3b8", "#64748b"]
+LOSS_THRESHOLD = -0.10
+SGR_RESERVE_M = 20.0       # Matches README 20 m railway buffer (not plantable)
+MIN_PATCH_HA = 0.25        # Drop small 1-2 pixel speckles
+ADJ_RING_M = 60.0          # 60 m ring around each patch to measure surviving forest
 
-def union_all(s):
-    return s.union_all() if hasattr(s, "union_all") else s.unary_union
+WEIGHT_AREA = 0.40
+WEIGHT_FOREST = 0.35
+WEIGHT_TRAIL = 0.25
 
-def keep_polys(gdf):
-    if gdf.empty:
-        return gdf
-    gdf = gdf.explode(index_parts=False)
-    return gdf[gdf.geometry.geom_type == "Polygon"].copy()
+TRAIL_TYPES = {"path", "track", "footway", "cycleway", "bridleway", "steps"}
+TIER_COLORS = {"High": "#b91c1c", "Medium": "#d97706", "Low": "#eab308"}
 
-def load_dndvi(path):
-    with rasterio.open(path) as src:
-        arr, tf, bnd = src.read(1).astype(np.float32), src.transform, src.bounds
-    return arr, np.isfinite(arr) & (arr >= -2.0) & (arr <= 2.0), tf, bnd
 
-def classify_clip(d, valid, thresh, tf, bnd_gdf):
-    cls = np.full(d.shape, -99, dtype=np.int16)
-    cls[valid] = 0
-    cls[valid & (d <= -thresh)] = -1
-    cls[valid & (d >= thresh)] = 1
-    polys = [{"code": int(v), "geometry": shape(g)} for g, v in shapes(cls, mask=valid, transform=tf) if int(v) in (-1, 0, 1)]
-    return keep_polys(gpd.clip(gpd.GeoDataFrame(polys, crs=UTM_CRS), bnd_gdf))
+def union_all(geoms):
+    return geoms.union_all() if hasattr(geoms, "union_all") else geoms.unary_union
 
-def area_in(gdf, mask_gdf):
-    if gdf.empty or mask_gdf.empty:
-        return 0.0
-    return float(keep_polys(gpd.clip(gdf, mask_gdf)).geometry.area.sum() / 10_000.0)
 
-def spearman(x, y):
-    return float(pd.Series(x).rank().corr(pd.Series(y).rank()))
+def keep_polys(geom, crs=UTM_CRS):
+    if geom is None or geom.is_empty:
+        return gpd.GeoDataFrame(geometry=[], crs=crs)
+    gdf = gpd.GeoDataFrame(geometry=[geom], crs=crs).explode(index_parts=False)
+    gdf = gdf[(gdf.geometry.geom_type == "Polygon") & (~gdf.geometry.is_empty)].copy()
+    gdf["geometry"] = gdf.geometry.buffer(0)
+    gdf = gdf[gdf.geometry.area > 0].reset_index(drop=True)
+    return gdf
+
+
+def min_max(series, invert=False):
+    rng = series.max() - series.min()
+    if rng == 0:
+        return pd.Series(1.0, index=series.index)
+    scaled = (series - series.min()) / rng
+    return 1.0 - scaled if invert else scaled
+
+
+def vectorize_mask(mask, transform):
+    polys = [
+        shape(g).buffer(0)
+        for g, val in shapes(mask.astype(np.uint8), mask=mask, transform=transform, connectivity=8)
+        if int(val) == 1
+    ]
+    if not polys:
+        return None
+    return union_all(gpd.GeoSeries(polys, crs=UTM_CRS))
+
+
+def assign_tier(score):
+    if score >= 0.65:
+        return "High"
+    if score >= 0.45:
+        return "Medium"
+    return "Low"
+
 
 def main():
+    print("Loading forest layers and Step 3 dry-matched dNDVI raster...")
     blocks = gpd.read_file(GPKG_PATH, layer="forest_blocks").to_crs(UTM_CRS)
     sgr = gpd.read_file(GPKG_PATH, layer="sgr_railway").to_crs(UTM_CRS)
+    roads_trails = gpd.read_file(GPKG_PATH, layer="roads_and_trails").to_crs(UTM_CRS)
+
     bnd_union = union_all(blocks.geometry)
     bnd_gdf = gpd.GeoDataFrame(geometry=[bnd_union], crs=UTM_CRS)
+    outer_edge = bnd_union.buffer(25).buffer(-25).boundary
     sgr_union = union_all(sgr.geometry)
-    parts = len(bnd_union.geoms) if hasattr(bnd_union, "geoms") else 1
-    print(f"Dissolved forest polygons: {parts} | Area: {bnd_union.area / 10_000.0:.2f} ha")
+    sgr_reserve = sgr_union.buffer(SGR_RESERVE_M).intersection(bnd_union)
 
-    # Close narrow SGR split gap so it is not treated as an outer forest edge
-    outer_edge = bnd_union.buffer(20).buffer(-20).boundary
+    # Filter trail network inside the forest boundary
+    if "highway" in roads_trails.columns:
+        hw = roads_trails["highway"].astype(str).str.lower()
+        trails_raw = roads_trails[hw.isin(TRAIL_TYPES)].copy()
+        counts = trails_raw["highway"].astype(str).value_counts().to_dict()
+        print(f"  Trail highway types kept: {counts}")
+    else:
+        trails_raw = roads_trails.copy()
+    trails = gpd.clip(trails_raw, bnd_gdf)
+    if trails.empty:
+        raise RuntimeError("No trails found inside forest_blocks after clipping.")
+    trails_union = union_all(trails.geometry)
+    print(f"  Trail length inside boundary: {trails.geometry.length.sum() / 1000.0:.2f} km")
 
-    d15, v15, tf, bnds = load_dndvi(OUT_DIR / "step3_dndvi_2015_to_2026_30m.tif")
-    d1415, v1415, _, _ = load_dndvi(OUT_DIR / "step3_dndvi_2014_15_to_2026_30m.tif")
+    # Load 2015 vs 2026 dNDVI raster
+    dndvi_path = OUT_DIR / "step3_dndvi_2015_to_2026_30m.tif"
+    with rasterio.open(dndvi_path) as src:
+        d15 = src.read(1).astype(np.float32)
+        tf = src.transform
+        bnds = src.bounds
 
-    g15 = classify_clip(d15, v15, PRIMARY_T, tf, bnd_gdf)
-    loss15, gain15 = g15[g15["code"] == -1], g15[g15["code"] == 1]
-    loss15_sev = classify_clip(d15, v15, SEVERE_T, tf, bnd_gdf)
-    loss15_sev = loss15_sev[loss15_sev["code"] == -1]
-    loss1415 = classify_clip(d1415, v1415, PRIMARY_T, tf, bnd_gdf)
-    loss1415 = loss1415[loss1415["code"] == -1]
+    valid = np.isfinite(d15) & (d15 >= -2.0) & (d15 <= 2.0)
+    loss_mask = valid & (d15 <= LOSS_THRESHOLD)
+    surv_mask = valid & (d15 > LOSS_THRESHOLD)
 
-    # 1. Distance bands from SGR
-    band_rows, band_polys = [], []
-    for inner, outer, label in SGR_BANDS:
-        if inner == 0:
-            raw = sgr_union.buffer(outer)
-        elif outer is None:
-            raw = bnd_union.difference(sgr_union.buffer(inner))
+    loss_all = vectorize_mask(loss_mask, tf).intersection(bnd_union)
+    surv_union = vectorize_mask(surv_mask, tf).intersection(bnd_union).difference(sgr_reserve)
+
+    total_loss_ha = loss_all.area / 10_000.0
+    rail_loss_ha = loss_all.intersection(sgr_reserve).area / 10_000.0
+    plantable_union = loss_all.difference(sgr_reserve)
+    plantable_ha = plantable_union.area / 10_000.0
+
+    print("\n=== Step 5A: Plantable Loss Accounting (2015 vs 2026) ===")
+    print(f"  Total forest loss (dNDVI <= {LOSS_THRESHOLD:.2f}) : {total_loss_ha:.2f} ha")
+    print(f"  Inside {SGR_RESERVE_M:.0f} m SGR rail reserve    : {rail_loss_ha:.2f} ha (excluded)")
+    print(f"  Plantable loss outside reserve    : {plantable_ha:.2f} ha")
+
+    # Explode contiguous plantable loss patches and filter small speckles
+    patches = keep_polys(plantable_union)
+    patches["area_ha"] = patches.geometry.area / 10_000.0
+    small_ha = patches.loc[patches["area_ha"] < MIN_PATCH_HA, "area_ha"].sum()
+    candidates = patches[patches["area_ha"] >= MIN_PATCH_HA].copy().reset_index(drop=True)
+    print(f"  Patches >= {MIN_PATCH_HA:.2f} ha (ranked)      : {len(candidates)} patches ({candidates['area_ha'].sum():.2f} ha)")
+    print(f"  Smaller scattered patches (<{MIN_PATCH_HA:.2f} ha): {int((patches['area_ha'] < MIN_PATCH_HA).sum())} patches ({small_ha:.2f} ha)")
+
+    if candidates.empty:
+        raise RuntimeError(f"No plantable patches >= {MIN_PATCH_HA} ha found. Lower MIN_PATCH_HA.")
+
+    # Compute scoring criteria in EPSG:32737
+    surv_pct_list = []
+    zone_list = []
+    for geom in candidates.geometry:
+        ring = geom.buffer(ADJ_RING_M).difference(geom).intersection(bnd_union).difference(sgr_reserve)
+        if ring.area > 0:
+            pct = 100.0 * ring.intersection(surv_union).area / ring.area
         else:
-            raw = sgr_union.buffer(outer).difference(sgr_union.buffer(inner))
-        inter = raw.intersection(bnd_union)
-        if inter.is_empty:
-            continue
-        rg = keep_polys(gpd.GeoDataFrame([{"band": label, "geometry": inter}], crs=UTM_CRS))
-        b_ha = float(rg.geometry.area.sum() / 10_000.0)
-        if b_ha <= 0:
-            continue
-        clean = union_all(rg.geometry)
-        l15_ha, g15_ha = area_in(loss15, rg), area_in(gain15, rg)
-        lsev_ha, l1415_ha = area_in(loss15_sev, rg), area_in(loss1415, rg)
-        in_b = geometry_mask([clean], out_shape=d15.shape, transform=tf, invert=True)
-        vals = d15[v15 & in_b]
-        band_rows.append({
-            "Distance_Band": label, "Forest_ha": round(b_ha, 2),
-            "Loss_ha_2015": round(l15_ha, 2), "Loss_pct_2015": round(100 * l15_ha / b_ha, 1),
-            "Severe_pct_2015": round(100 * lsev_ha / b_ha, 1), "Gain_pct_2015": round(100 * g15_ha / b_ha, 1),
-            "Median_dNDVI_2015": round(float(np.median(vals)), 3) if vals.size else np.nan,
-            "Loss_pct_2014_15": round(100 * l1415_ha / b_ha, 1),
-        })
-        band_polys.append({"band": label, "geometry": clean})
+            pct = 0.0
+        surv_pct_list.append(round(pct, 1))
 
-    bands_df = pd.DataFrame(band_rows)
-    bands_df.to_csv(OUT_DIR / "step4_sgr_distance_bands.csv", index=False)
-    bands_gdf = gpd.GeoDataFrame(band_polys, crs=UTM_CRS)
-    bands_gdf.to_file(OUT_DIR / "step4_distance_bands.gpkg", layer="sgr_distance_bands", driver="GPKG")
-    print("\n=== Step 4A: Forest Change by Distance from SGR ===")
-    print(bands_df.to_string(index=False))
+        d_sgr = geom.distance(sgr_union)
+        d_edge = geom.distance(outer_edge)
+        if d_sgr <= 100.0:
+            zone_list.append("SGR Corridor (20-100m)")
+        elif d_edge <= 100.0:
+            zone_list.append("Outer Edge (<=100m)")
+        else:
+            zone_list.append("Forest Interior")
 
-    near = bands_df.loc[bands_df["Distance_Band"] == "0-50m", "Loss_pct_2015"]
-    far = bands_df.loc[bands_df["Distance_Band"] == ">500m", "Loss_pct_2015"]
-    if not near.empty and not far.empty and float(far.iloc[0]) > 0:
-        print(f"\nRatio (0-50m / >500m): {float(near.iloc[0]) / float(far.iloc[0]):.2f}x higher next to SGR")
+    candidates["surrounding_forest_pct"] = surv_pct_list
+    candidates["dist_to_trail_m"] = candidates.geometry.distance(trails_union).round(1)
+    candidates["dist_to_sgr_m"] = candidates.geometry.distance(sgr_union).round(1)
+    candidates["zone"] = zone_list
 
-    # 2. Control check: SGR corridor vs outer forest edge
-    sgr100, sgr250, edge100 = sgr_union.buffer(100), sgr_union.buffer(250), outer_edge.buffer(100)
-    zones = [
-        ("Near SGR (0-100m), interior (>100m edge)", sgr100.difference(edge100)),
-        ("Near SGR (0-100m) + outer edge (0-100m)", sgr100.intersection(edge100)),
-        ("Mid-buffer (100-250m from SGR)", sgr250.difference(sgr100)),
-        ("Outer edge (0-100m), far from SGR (>250m)", edge100.difference(sgr250)),
-        ("Core interior (>100m edge, >250m SGR)", bnd_union.difference(edge100.union(sgr250))),
+    # Min-max weighted priority score
+    candidates["score_area"] = min_max(candidates["area_ha"], invert=False)
+    candidates["score_forest"] = min_max(candidates["surrounding_forest_pct"], invert=False)
+    candidates["score_trail"] = min_max(candidates["dist_to_trail_m"], invert=True)
+    candidates["priority_score"] = (
+        WEIGHT_AREA * candidates["score_area"]
+        + WEIGHT_FOREST * candidates["score_forest"]
+        + WEIGHT_TRAIL * candidates["score_trail"]
+    ).round(3)
+
+    candidates = candidates.sort_values(
+        ["priority_score", "area_ha"], ascending=[False, False]
+    ).reset_index(drop=True)
+    candidates["rank"] = candidates.index + 1
+    candidates["tier"] = candidates["priority_score"].apply(assign_tier)
+    candidates["area_ha"] = candidates["area_ha"].round(2)
+
+    # Representative point lat/lon (guaranteed inside each polygon for field checks)
+    rep_pts_utm = candidates.geometry.representative_point()
+    rep_pts_wgs = gpd.GeoSeries(rep_pts_utm, crs=UTM_CRS).to_crs(WGS_CRS)
+    candidates["lat"] = rep_pts_wgs.y.round(6)
+    candidates["lon"] = rep_pts_wgs.x.round(6)
+
+    # Print ranked summary
+    cols_out = [
+        "rank", "tier", "priority_score", "area_ha",
+        "surrounding_forest_pct", "dist_to_trail_m", "dist_to_sgr_m",
+        "zone", "lat", "lon",
     ]
-    ctrl_rows = []
-    for name, raw in zones:
-        inter = raw.intersection(bnd_union)
-        if inter.is_empty:
-            continue
-        zg = keep_polys(gpd.GeoDataFrame([{"zone": name, "geometry": inter}], crs=UTM_CRS))
-        z_ha = float(zg.geometry.area.sum() / 10_000.0)
-        if z_ha <= 0:
-            continue
-        clean_z = union_all(zg.geometry)
-        l15_ha, lsev_ha = area_in(loss15, zg), area_in(loss15_sev, zg)
-        in_z = geometry_mask([clean_z], out_shape=d15.shape, transform=tf, invert=True)
-        vals = d15[v15 & in_z]
-        ctrl_rows.append({
-            "Zone": name, "Forest_ha": round(z_ha, 2), "Loss_ha_2015": round(l15_ha, 2),
-            "Loss_pct_2015": round(100 * l15_ha / z_ha, 1), "Severe_pct_2015": round(100 * lsev_ha / z_ha, 1),
-            "Median_dNDVI_2015": round(float(np.median(vals)), 3) if vals.size else np.nan,
-        })
-    ctrl_df = pd.DataFrame(ctrl_rows)
-    ctrl_df.to_csv(OUT_DIR / "step4_sgr_vs_edge_control.csv", index=False)
-    print("\n=== Step 4B: SGR Corridor vs Outer Forest Edge Control ===")
-    print(ctrl_df.to_string(index=False))
+    print("\n=== Step 5B: Top 15 Restoration Priority Sites ===")
+    print(candidates[cols_out].head(15).to_string(index=False))
 
-    # 3. Pixel-level Spearman correlation
-    rows, cols = np.where(v15)
-    xs, ys = rasterio.transform.xy(tf, rows, cols)
-    pts = gpd.GeoSeries(gpd.points_from_xy(np.asarray(xs, float), np.asarray(ys, float)), crs=UTM_CRS)
-    r_sgr = spearman(pts.distance(sgr_union).to_numpy(), d15[v15])
-    r_edge = spearman(pts.distance(outer_edge).to_numpy(), d15[v15])
-    print("\n=== Step 4C: Pixel-Level Spearman Correlation (2015 vs 2026) ===")
-    print(f"Valid pixels: {int(v15.sum())} | Dist to SGR rho: {r_sgr:+.3f} | Dist to edge rho: {r_edge:+.3f}")
+    tier_sum = candidates.groupby("tier").agg(
+        Sites=("rank", "count"),
+        Area_ha=("area_ha", "sum"),
+    ).reindex(["High", "Medium", "Low"]).fillna(0)
+    print("\n=== Step 5C: Priority Tier Summary ===")
+    print(tier_sum.to_string())
 
-    # 4. Two-panel figure
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13, 5.6))
-    for i, (_, row) in enumerate(bands_gdf.iterrows()):
-        gpd.GeoDataFrame(geometry=[row.geometry], crs=UTM_CRS).plot(ax=ax1, color=BAND_COLORS[i % 5], edgecolor="#64748b", lw=0.35)
-    if not loss15.empty:
-        loss15.plot(ax=ax1, color="#d62828", lw=0, alpha=0.88)
-    sgr.plot(ax=ax1, color="#111111", ls="--", lw=1.5)
-    bnd_gdf.boundary.plot(ax=ax1, color="#1b4332", lw=1.1)
+    # Save CSV and GeoPackage (EPSG:4326 so it loads straight into Folium)
+    csv_path = OUT_DIR / "step5_restoration_priority_sites.csv"
+    candidates[cols_out].to_csv(csv_path, index=False)
+
+    gpkg_out = OUT_DIR / "step5_restoration_priority_sites.gpkg"
+    keep_gpkg_cols = cols_out + ["geometry"]
+    candidates[keep_gpkg_cols].to_crs(WGS_CRS).to_file(
+        gpkg_out, layer="priority_sites", driver="GPKG"
+    )
+
+    # Two-panel map + top-10 bar chart
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13.6, 6.0), gridspec_kw={"width_ratios": [1.25, 1]})
+
+    bnd_gdf.plot(ax=ax1, color="#e8f3e8", edgecolor="#1b4332", lw=1.0)
+    keep_polys(sgr_reserve).plot(ax=ax1, color="#94a3b8", alpha=0.55, lw=0)
+    trails.plot(ax=ax1, color="#64748b", lw=0.7, ls=":", alpha=0.9)
+    sgr.plot(ax=ax1, color="#111111", lw=1.3, ls="--")
+
+    for tier in ("Low", "Medium", "High"):
+        sub = candidates[candidates["tier"] == tier]
+        if not sub.empty:
+            sub.plot(ax=ax1, color=TIER_COLORS[tier], edgecolor="#1f2937", lw=0.45)
+
+    # Label top 10 sites
+    top10 = candidates.head(10)
+    for _, row in top10.iterrows():
+        pt = row.geometry.representative_point()
+        ax1.annotate(
+            str(int(row["rank"])),
+            xy=(pt.x, pt.y),
+            fontsize=7.5,
+            fontweight="bold",
+            color="#ffffff",
+            ha="center",
+            va="center",
+            bbox=dict(boxstyle="circle,pad=0.18", fc="#111827", ec="white", lw=0.5, alpha=0.85),
+        )
+
     ax1.set_xlim(bnds.left - 250, bnds.right + 250)
     ax1.set_ylim(bnds.bottom - 250, bnds.top + 250)
-    ax1.set_title("SGR Distance Bands & 2015-2026 Loss")
+    ax1.set_title("Ranked Restoration Sites (Excl. 20 m SGR Reserve)")
     ax1.set_axis_off()
-    ax1.legend(handles=[
-        Patch(facecolor="#d62828", label="Loss (dNDVI <= -0.10)"),
-        Line2D([0], [0], color="#111111", ls="--", lw=1.5, label="SGR Railway"),
-        Line2D([0], [0], color="#1b4332", lw=1.2, label="Forest Boundary"),
-    ], loc="lower left", fontsize=8.5, frameon=True)
+    ax1.legend(
+        handles=[
+            Patch(facecolor=TIER_COLORS["High"], edgecolor="#1f2937", label="High (>=0.65)"),
+            Patch(facecolor=TIER_COLORS["Medium"], edgecolor="#1f2937", label="Medium (0.45-0.64)"),
+            Patch(facecolor=TIER_COLORS["Low"], edgecolor="#1f2937", label="Low (<0.45)"),
+            Patch(facecolor="#94a3b8", alpha=0.55, label="20 m SGR Reserve (excl.)"),
+            Line2D([0], [0], color="#64748b", ls=":", lw=1.2, label="Trails"),
+            Line2D([0], [0], color="#111111", ls="--", lw=1.4, label="SGR Railway"),
+        ],
+        loc="lower left",
+        fontsize=8,
+        frameon=True,
+    )
 
-    x, w = np.arange(len(bands_df)), 0.36
-    b1 = ax2.bar(x - w / 2, bands_df["Loss_pct_2015"], width=w, color="#d62828", label="Loss (dNDVI <= -0.10)")
-    b2 = ax2.bar(x + w / 2, bands_df["Severe_pct_2015"], width=w, color="#7f1d1d", label="Severe (dNDVI <= -0.15)")
-    ax2.bar_label(b1, fmt="%.1f%%", padding=2, fontsize=8)
-    ax2.bar_label(b2, fmt="%.1f%%", padding=2, fontsize=8)
-    ax2.set_xticks(x)
-    ax2.set_xticklabels(bands_df["Distance_Band"])
-    ax2.set_xlabel("Distance Band from SGR")
-    ax2.set_ylabel("% of Forest Band Lost")
-    ax2.set_title("Forest Loss (%) by Distance from SGR (2015-2026)")
-    ax2.grid(axis="y", ls=":", alpha=0.6)
-    ax2.legend(fontsize=8.5, frameon=True)
-    ax2.set_ylim(0, max(bands_df["Loss_pct_2015"].max() * 1.25, 10))
+    # Top 10 horizontal bar chart
+    y_labels = [f"#{int(r['rank'])} ({r['area_ha']:.2f} ha)" for _, r in top10.iterrows()]
+    bar_colors = [TIER_COLORS[t] for t in top10["tier"]]
+    bars = ax2.barh(y_labels, top10["priority_score"], color=bar_colors, edgecolor="#1f2937", lw=0.4)
+    ax2.bar_label(bars, fmt="%.3f", padding=3, fontsize=8)
+    ax2.invert_yaxis()
+    ax2.set_xlim(0, 1.05)
+    ax2.set_xlabel("Priority Score (0-1)")
+    ax2.set_title("Top 10 Sites by Score & Size")
+    ax2.grid(axis="x", ls=":", alpha=0.6)
+
     plt.tight_layout()
-    fig.savefig(OUT_DIR / "step4_sgr_distance_bands.png", dpi=180, bbox_inches="tight")
-    print(f"\nSaved CSVs, step4_distance_bands.gpkg, and step4_sgr_distance_bands.png in {OUT_DIR}")
+    fig_path = OUT_DIR / "step5_restoration_map.png"
+    fig.savefig(fig_path, dpi=180, bbox_inches="tight")
+
+    print(f"\nSaved CSV       : {csv_path}")
+    print(f"Saved GeoPackage: {gpkg_out}")
+    print(f"Saved map/chart : {fig_path}")
+
 
 if __name__ == "__main__":
     main()
