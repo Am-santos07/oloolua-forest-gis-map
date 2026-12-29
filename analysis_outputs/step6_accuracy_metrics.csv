@@ -1,4 +1,4 @@
 Class,Mapped_ha,Area_Weight_pct,n_Predicted,Users_Acc_pct,Producers_Acc_Weighted_pct,Producers_Acc_Sample_pct
-Loss,37.07,5.8,29,72.4,21.4,72.4
+Loss,37.07,5.8,30,73.3,21.6,73.3
 No Change,581.47,91.3,30,83.3,94.9,42.4
 Gain,18.48,2.9,30,3.3,100.0,100.0
