@@ -1,4 +1,4 @@
-﻿import html
+import html
 import json
 import math
 from pathlib import Path
@@ -272,7 +272,7 @@ print("=== Computed Oloolua Forest GIS & Analysis Statistics ===")
 print(f"Total Mapped Forest Area : {total_ha} ha")
 print(f"Total Trail Length       : {total_trail_km} km ({num_trail_segments} segments: paths/tracks/uncl.)")
 print(f"Total Mapped Landmarks   : {total_landmarks} ({num_gates} gates, {num_facilities} facilities, {num_conservation} conservation)")
-print(f"2015-2026 Canopy Loss    : {loss_ha} ha ({loss_pct}% | vectorized {float(loss_gdf['area_ha'].sum()):.2f} ha)")
+print(f"2015-2026 Vegetation Loss    : {loss_ha} ha ({loss_pct}% | vectorized {float(loss_gdf['area_ha'].sum()):.2f} ha)")
 print(f"2015-2026 Apparent Gain  : {gain_ha} ha (vectorized {float(gain_gdf['area_ha'].sum()):.2f} ha)")
 print(f"0-50m SGR Loss Rate      : {near_pct}% ({sgr_ratio}x vs >500m | {near_share_pct}% of all loss)")
 print(f"Restoration Priority     : {n_sites} sites ({sites_total_ha} ha | {n_high} High, {n_med} Med, {n_low} Low)")
@@ -342,8 +342,8 @@ if not gain_gdf.empty:
     ).add_to(fg_gain)
 fg_gain.add_to(m)
 
-# Step 3: Canopy Loss (on by default)
-fg_loss = folium.FeatureGroup(name=f"Canopy Loss 2015-2026 ({loss_ha} ha)", show=True)
+# Step 3: Vegetation Loss (on by default)
+fg_loss = folium.FeatureGroup(name=f"Vegetation Loss 2015-2026 ({loss_ha} ha)", show=True)
 if not loss_gdf.empty:
     folium.GeoJson(
         loss_gdf,
@@ -353,7 +353,7 @@ if not loss_gdf.empty:
             "weight": 0.7,
             "fillOpacity": 0.40,
         },
-        tooltip=f"Canopy Loss 2015-2026 (dNDVI <= -0.10): {loss_ha} ha ({loss_pct}% of forest)",
+        tooltip=f"Vegetation Loss 2015-2026 (dNDVI <= -0.10): {loss_ha} ha ({loss_pct}% of forest)",
     ).add_to(fg_loss)
 fg_loss.add_to(m)
 
@@ -537,7 +537,7 @@ layer_refs = {
     "water": fg_water.get_name(),
     "sgr": fg_sgr.get_name(),
     "roads": fg_roads.get_name(),
-    "canopy_loss": fg_loss.get_name(),
+    "vegetation_loss": fg_loss.get_name(),
     "priority_sites": fg_priority.get_name(),
     "sgr_bands": fg_bands.get_name(),
     "apparent_gain": fg_gain.get_name(),
@@ -924,7 +924,7 @@ dashboard_body = f"""
     <div class="stats-grid">
       <div class="stat-card alert">
         <div class="stat-value">{loss_ha} ha</div>
-        <div class="stat-label">Canopy Loss ({loss_pct}%)</div>
+        <div class="stat-label">Vegetation Loss ({loss_pct}%)</div>
         <div class="stat-sub">dNDVI &le; -0.10 (30 m)</div>
       </div>
       <div class="stat-card alert">
@@ -945,7 +945,7 @@ dashboard_body = f"""
     </div>
 
     <div class="band-chart">
-      <div class="band-chart-title">Forest Loss (%) by Distance from SGR</div>
+      <div class="band-chart-title">Vegetation Loss (%) by Distance from SGR</div>
       {band_bars_html}
     </div>
 
@@ -959,9 +959,9 @@ dashboard_body = f"""
 
     <div class="legend-group-label">SGR Impact &amp; Restoration</div>
     <label class="legend-item legend-toggle">
-      <input type="checkbox" checked data-layer="canopy_loss">
+      <input type="checkbox" checked data-layer="vegetation_loss">
       <span class="legend-poly" style="background: rgba(220,38,38,0.45); border: 1.5px solid #991b1b;"></span>
-      <span>Canopy Loss 2015&ndash;2026 ({loss_ha} ha)</span>
+      <span>Vegetation Loss 2015&ndash;2026 ({loss_ha} ha)</span>
     </label>
     <label class="legend-item legend-toggle">
       <input type="checkbox" checked data-layer="priority_sites">

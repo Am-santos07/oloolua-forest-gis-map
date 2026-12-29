@@ -1,18 +1,18 @@
 # Oloolua Forest Interactive GIS Map & SGR Impact Analysis
 
-An interactive web map and spatio-temporal remote sensing workflow for **Oloolua Forest** (spanning the Karen side of Nairobi County and the Ngong side of Kajiado North), assessing 2015-2026 forest canopy change along the Standard Gauge Railway (SGR) corridor and ranking plantable restoration priority sites.
+An interactive web map and spatio-temporal remote sensing workflow for **Oloolua Forest** (spanning the Karen side of Nairobi County and the Ngong side of Kajiado North), assessing 2015-2026 vegetation change along the Standard Gauge Railway (SGR) corridor and ranking plantable restoration priority sites.
 
 **[Open the Live Interactive Map](https://am-santos07.github.io/oloolua-forest-gis-map/)**
 
 ![Oloolua Forest Map Preview](oloolua_preview.png)
 
 ## Purpose
-Combines visitor navigation (boundary, trails, gates, waterways, and landmarks) with a reproducible, accuracy-checked analysis of SGR-corridor canopy loss to support conservation and restoration planning.
+Combines visitor navigation (boundary, trails, gates, waterways, and landmarks) with a reproducible, accuracy-checked analysis of SGR-corridor vegetation loss to support conservation and restoration planning.
 
 ## Dashboard Features
 - Gazetted boundary, internal trails, waterways, Standard Gauge Railway, and surrounding roads
 - 16 categorized landmarks with visitor tips, search, and quick-jump buttons
-- Dry-matched **2015-2026 NDVI canopy loss** overlay, **SGR distance bands**, **30 ranked restoration priority patches** (High/Medium/Low) with clickable popups and top-10 sidebar navigation, optional **apparent gain** layer (flagged as unconfirmed), and **n = 90 validation points**
+- Dry-matched **2015-2026 NDVI vegetation loss** overlay, **SGR distance bands**, **30 ranked restoration priority patches** (High/Medium/Low) with clickable popups and top-10 sidebar navigation, optional **apparent gain** layer (flagged as unconfirmed), and **n = 90 validation points**
 - Bidirectional sidebar and Leaflet layer-control sync, mobile-responsive collapsible menu, and Esri satellite and street basemaps
 
 ## Key Figures
@@ -21,7 +21,7 @@ Combines visitor navigation (boundary, trails, gates, waterways, and landmarks) 
 | Gazetted forest area (`EPSG:32737`) | 637.03 ha (rasterized clipped total: 637.02 ha) |
 | Internal trails on dashboard (`path`, `track`, `unclassified`) | 21.36 km (33 clipped segments) |
 | Trails used for Step 5 accessibility (`path`, `track` only) | 17.18 km (18 `path`, 3 `track` clipped) |
-| Canopy loss, 2015 vs 2026 (`dNDVI <= -0.10`) | 37.07 ha (5.8%) |
+| Vegetation loss, 2015 vs 2026 (`dNDVI <= -0.10`) | 37.07 ha (5.8%) |
 | Loss within 0-50 m of SGR vs >500 m | 64.3% vs 2.9% (22.17x higher; 47.5% of total loss) |
 | Ranked restoration patches (`>= 0.25 ha`, excl. 20 m rail reserve) | 30 patches (23.19 ha: 3 High, 15 Medium, 12 Low) |
 | Area-weighted map accuracy (`n = 90`, Olofsson et al. 2014) | 80.4% (±12.4%, 95% CI) |
@@ -41,7 +41,7 @@ Cloud-masked dry-season (Jan-Feb) Landsat 8/9 Level 2 composites (30 m) were com
 | 2014-2015 vs 2026 | ±0.15 | 31.03 / 4.9% | 604.90 / 95.0% | 1.09 / 0.2% | 637.02 |
 
 ### 2. Distance Bands & Outer-Edge Control (Step 4)
-Evaluating 7,482 valid 30 m pixels confirms that forest loss is sharply concentrated along the railway corridor rather than driven by general outer-edge encroachment:
+Evaluating 7,482 valid 30 m pixels confirms that vegetation loss is sharply concentrated along the railway corridor rather than driven by general outer-edge encroachment:
 
 | Distance from SGR | Forest (ha) | Loss (ha) | Loss (%) | Severe `<= -0.15` (%) | Gain (%) | Median dNDVI | 2014-15 Loss (%) |
 |---|---|---|---|---|---|---|---|
@@ -62,7 +62,7 @@ Evaluating 7,482 valid 30 m pixels confirms that forest loss is sharply concentr
 | Core interior (>100 m edge, >250 m SGR) | 336.76 | 3.29 | 1.0% | 0.4% | -0.009 |
 
 - Pixel-level Spearman correlation: Distance to SGR vs dNDVI **`rho = +0.199`** (less loss farther from tracks); Distance to outer edge vs dNDVI **`rho = -0.061`** (affected by the SGR bisecting the forest interior).
-- Within **100 m** of the SGR (8.6% of forest area), **20.24 ha** was lost (**54.6%** of all forest loss).
+- Within **100 m** of the SGR (8.6% of forest area), **20.24 ha** was lost (**54.6%** of all mapped vegetation loss).
 
 ### 3. Restoration Priority Ranking (Step 5)
 Excluding the non-plantable **20 m SGR railway reserve** (`9.04 ha` of loss, 24.4%) leaves **`28.03 ha`** of plantable loss outside the reserve: **30 contiguous patches `>= 0.25 ha`** (`23.19 ha`, 82.7% of plantable loss) were ranked, while 60 smaller speckles (`< 0.25 ha`, `4.84 ha`) were excluded from formal ranking.
@@ -126,14 +126,14 @@ Ninety pixel centers strictly inside the boundary (7,073 eligible interior pixel
 4. Open `index.html` in a browser (press F12 to confirm zero console errors).
 
 ## Limitations & Caveats
-- **Loss is conservative (`37.07 ha`):** 30 m Landsat detects clear corridor/canopy removal well (73.3% User's accuracy), but 5 of 30 `No Change` validation points showed subtle loss in high-res imagery (21.6% weighted Producer's accuracy), so light thinning and narrow trails are undercounted.
+- **Vegetation loss is conservative (`37.07 ha`):** 30 m Landsat detects sharp vegetation greenness loss well (73.3% User's accuracy), but 5 of 30 `No Change` validation points showed subtle loss in high-res imagery (21.6% weighted Producer's accuracy), so light thinning and narrow trails are undercounted. Because NDVI tracks greenness rather than tree structure, the Google Earth check is needed to distinguish clearing from dry-season stress.
 - **Do not treat apparent gain (`18.48 ha`) as confirmed regrowth:** 26 of 30 `Gain` points looked unchanged and 3 looked like loss (`3.3%` User's accuracy), indicating `+0.10` NDVI increases between dry seasons mostly reflect phenology, rainfall timing, or shadow noise.
 - **Reference date & field limits:** Google Earth historical dates do not always match Jan-Feb 2015 and 2026 exactly; the 16 landmarks have not been GPS-verified in the field.
 - **Scope:** OpenStreetMap features may be incomplete, and this map is not for navigation or legal boundary demarcation.
 
 ## Next Steps
 - Field GPS-verify the 16 landmarks and inspect the Top 3 High-priority restoration patches (`6.92 ha`) on the ground
-- Re-run change detection with 10 m Sentinel-2 imagery to capture subtle edge clearing and light canopy thinning
+- Re-run change detection with 10 m Sentinel-2 imagery to capture subtle edge clearing and subtle vegetation thinning
 - Check multi-year phenology trends before mapping vegetation regrowth or recovery claims
 
 ## Author
