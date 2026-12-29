@@ -1,0 +1,5 @@
+Predicted \ Observed,Loss,No Change,Gain,Row_Total
+Loss,21,8,0,29
+No Change,5,25,0,30
+Gain,3,26,1,30
+Col_Total,29,59,1,89
