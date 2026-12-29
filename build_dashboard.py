@@ -36,7 +36,7 @@ SYMBOLOGY = {
     },
     "roads": {
         "color": "#546e7a",
-        "label": "Surrounding Boundary Roads",
+        "label": "Surrounding Unnamed roads",
     },
     "water": {
         "color": "#0288d1",
@@ -198,7 +198,7 @@ trails["name"] = trails["name"].fillna("Forest Trail / Track")
 perimeter_roads = roads_trails[
     ~roads_trails["highway"].isin(trail_types) & roads_trails.intersects(forest_zone.buffer(0.003))
 ].copy()
-perimeter_roads["name"] = perimeter_roads["name"].fillna("Boundary Road")
+perimeter_roads["name"] = perimeter_roads["name"].fillna("Unnamed road")
 
 # 5. Load landmarks directly from GeoPackage
 landmarks_gdf = gpd.read_file(GPKG_PATH, layer="landmarks").to_crs(WGS_CRS)
@@ -293,6 +293,21 @@ print(f"2015-2026 Vegetation Loss    : {loss_ha} ha ({loss_pct}% | vectorized {f
 print(f"2015-2026 Apparent Gain  : {gain_ha} ha (vectorized {float(gain_gdf['area_ha'].sum()):.2f} ha)")
 print(f"SGR Loss (in / out 20m)  : {res_pct}% in 0-20m ({res_ratio}x) | {near_pct}% in 20-50m ({sgr_ratio}x vs >500m)")
 print(f"Restoration Priority     : {n_sites} sites ({sites_total_ha} ha | {n_high} High, {n_med} Med, {n_low} Low)")
+
+# Olofsson et al. (2014) dynamic Producer's Acc & error-adjusted Loss area
+_cm = pd.read_csv(ANALYSIS_DIR / "step6_confusion_matrix.csv", index_col=0)
+_am = pd.read_csv(ANALYSIS_DIR / "step6_accuracy_metrics.csv").set_index("Class")
+_classes = ["Loss", "No Change", "Gain"]
+_A_tot = float(_am["Mapped_ha"].sum())
+_W = {c: float(_am.loc[c, "Mapped_ha"]) / _A_tot for c in _classes}
+_n = {c: float(_cm.loc[c, "Row_Total"]) for c in _classes}
+_p_loss_adj = sum(_W[c] * (float(_cm.loc[c, "Loss"]) / _n[c]) for c in _classes)
+_var_loss = sum((_W[c] ** 2) * (float(_cm.loc[c, "Loss"]) / _n[c]) * (1.0 - float(_cm.loc[c, "Loss"]) / _n[c]) / (_n[c] - 1.0) for c in _classes)
+adj_loss_ha = _A_tot * _p_loss_adj
+adj_loss_ci = 1.96 * _A_tot * (_var_loss ** 0.5)
+pa_loss = float(_am.loc["Loss", "Producers_Acc_Weighted_pct"])
+pa_nc = float(_am.loc["No Change", "Producers_Acc_Weighted_pct"])
+pa_gain = float(_am.loc["Gain", "Producers_Acc_Weighted_pct"])
 print(f"Validation Accuracy      : {acc['weighted_oa']}% +/- {acc['ci95']}% (n={acc['n_total']}, Loss UA {acc['loss_user']}%)")
 
 # 8. Build Folium Map (bottom-to-top overlay order)
